@@ -88,6 +88,22 @@ public class User {
         emailVerified = true;
     }
 
+    public void updateProfile(LearnerType learnerType, ProfileController.StudyMinutes m) {
+        this.learnerType = learnerType;
+        studyMinutesMon = m.mon();
+        studyMinutesTue = m.tue();
+        studyMinutesWed = m.wed();
+        studyMinutesThu = m.thu();
+        studyMinutesFri = m.fri();
+        studyMinutesSat = m.sat();
+        studyMinutesSun = m.sun();
+    }
+
+    public ProfileController.StudyMinutes getStudyMinutes() {
+        return new ProfileController.StudyMinutes(studyMinutesMon, studyMinutesTue, studyMinutesWed,
+                studyMinutesThu, studyMinutesFri, studyMinutesSat, studyMinutesSun);
+    }
+
     public void changePassword(String newPasswordHash) {
         passwordHash = newPasswordHash;
         resetLoginFailures();

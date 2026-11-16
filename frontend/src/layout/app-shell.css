@@ -1,0 +1,75 @@
+.shell {
+  --tabs-height: 60px;
+}
+
+.shell__header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-paper);
+  border-bottom: 1px dashed var(--color-ink-faint);
+}
+.shell__brand,
+.shell__settings {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-family: var(--font-hand);
+  font-weight: 700;
+  text-decoration: none;
+}
+.shell__brand {
+  font-size: var(--text-hand-lg);
+  color: var(--color-pen-red);
+}
+.shell__settings {
+  font-size: var(--text-hand-md);
+  color: var(--color-ink);
+  padding-inline: var(--space-2);
+}
+
+/* 하단 탭에 가리지 않도록 */
+.shell__body {
+  padding-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom));
+}
+
+.shell__tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--color-paper);
+  border-top: var(--border-ink);
+}
+.shell__tab {
+  flex: 1;
+  max-width: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--tabs-height);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  color: var(--color-ink-soft);
+  text-decoration: none;
+}
+.shell__tab.active {
+  color: var(--color-ink);
+  font-weight: 700;
+  /* 형광펜으로 칠한 탭 */
+  background: linear-gradient(transparent 35%, var(--color-highlight) 35%, var(--color-highlight) 75%, transparent 75%);
+}
+
+.shell__placeholder {
+  color: var(--color-ink-soft);
+}

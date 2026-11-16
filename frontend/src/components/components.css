@@ -222,3 +222,67 @@ a.dp-btn {
   margin-top: var(--space-1);
   font-size: var(--text-hand-md);
 }
+.dp-stamp--sm {
+  min-width: 72px;
+  padding: var(--space-1) var(--space-2);
+  border-width: 2px;
+  outline-width: 1px;
+  outline-offset: 2px;
+  transform: rotate(-3deg);
+}
+.dp-stamp--sm .dp-stamp__value {
+  font-size: 1.6rem;
+}
+
+/* ---------- TextInput multiline ---------- */
+textarea.dp-field__input {
+  min-height: 88px;
+  resize: vertical;
+  border: var(--border-ink);
+  border-radius: 6px 12px 6px 10px;
+  padding: var(--space-2);
+}
+
+/* ---------- ChoiceGroup ---------- */
+.dp-choice {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.dp-choice legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+.dp-choice__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.dp-choice__option {
+  cursor: pointer;
+}
+.dp-choice__input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.dp-choice__label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: 2px solid var(--color-ink-faint);
+  border-radius: var(--radius-hand-alt);
+  background: var(--color-paper);
+}
+.dp-choice__input:checked + .dp-choice__label {
+  border-color: var(--color-ink);
+  background: var(--color-highlight);
+  font-weight: 700;
+}
+.dp-choice__input:focus-visible + .dp-choice__label {
+  outline: 2px dashed var(--color-pen-blue);
+  outline-offset: 3px;
+}

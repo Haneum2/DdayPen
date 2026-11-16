@@ -99,9 +99,15 @@ docs/       PRD 등 문서
 | `DDAYPEN_DB_PASSWORD` | DB 비밀번호 |
 | `DDAYPEN_APP_BASE_URL` | 인증·재설정 메일 링크의 프론트 주소 (기본 `http://localhost:5173`) |
 
+## 권한 규칙
+
+- 사용자 데이터 API는 로그인한 사용자 id(`@AuthenticationPrincipal AuthUser`)로만 조회한다. 리포지토리 조회에 항상 userId 조건을 걸고, 남의 데이터는 404로 응답한다(존재 여부를 드러내지 않음).
+- "오늘" 기준은 한국 시간(`SubjectService.ZONE`).
+
 ## 프론트 디자인 구조
 
 - 디자인 토큰: `frontend/src/styles/tokens.css` (색·글꼴·간격). 새 색·간격은 여기에 추가하고 컴포넌트에서 값을 직접 쓰지 않는다.
-- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput, Checkbox, SubjectTag, Mark, DdayStamp)
+- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 날짜·D-day 계산은 `components/dday.js`.
+- 로그인 후 화면은 `layout/AppShell.jsx`(상단 머리글 + 하단 탭 오늘·일정·과목·메모) 안에 라우트로 넣는다.
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`

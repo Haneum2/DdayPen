@@ -7,17 +7,19 @@ export function Button({ variant = 'primary', type = 'button', className = '', .
   return <button type={type} className={`dp-btn dp-btn--${variant} ${className}`} {...props} />
 }
 
-export function TextInput({ label, hint, error, id, ...props }) {
+// multiline이면 textarea로 그린다.
+export function TextInput({ label, hint, error, id, multiline = false, ...props }) {
   const autoId = useId()
   const inputId = id ?? autoId
   const hintId = `${inputId}-hint`
   const message = error ?? hint
+  const Field = multiline ? 'textarea' : 'input'
   return (
     <div className="dp-field">
       <label className="dp-field__label" htmlFor={inputId}>
         {label}
       </label>
-      <input
+      <Field
         id={inputId}
         className="dp-field__input"
         aria-invalid={error ? true : undefined}
@@ -30,6 +32,37 @@ export function TextInput({ label, hint, error, id, ...props }) {
         </span>
       )}
     </div>
+  )
+}
+
+// 라디오 선택지를 손글씨 칩으로. options: [{ value, label }]
+export function ChoiceGroup({ legend, name, options, value, onChange, error, hint }) {
+  const hintId = useId()
+  const message = error ?? hint
+  return (
+    <fieldset className="dp-choice" aria-describedby={message ? hintId : undefined}>
+      <legend className="dp-field__label">{legend}</legend>
+      <div className="dp-choice__options">
+        {options.map((o) => (
+          <label key={o.value} className="dp-choice__option">
+            <input
+              type="radio"
+              className="dp-choice__input"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+            />
+            <span className="dp-choice__label">{o.label}</span>
+          </label>
+        ))}
+      </div>
+      {message && (
+        <span id={hintId} className={`dp-field__hint ${error ? 'dp-field__hint--error' : ''}`}>
+          {message}
+        </span>
+      )}
+    </fieldset>
   )
 }
 
@@ -80,9 +113,9 @@ export function Mark({ variant = 'highlight', color, children }) {
   )
 }
 
-export function DdayStamp({ days, label }) {
+export function DdayStamp({ days, label, size = 'lg' }) {
   return (
-    <div className="dp-stamp" role="img" aria-label={`${label ? `${label} ` : ''}${formatDday(days)}`}>
+    <div className={`dp-stamp dp-stamp--${size}`} role="img" aria-label={`${label ? `${label} ` : ''}${formatDday(days)}`}>
       <span className="dp-stamp__value">{formatDday(days)}</span>
       {label && <span className="dp-stamp__label">{label}</span>}
     </div>
