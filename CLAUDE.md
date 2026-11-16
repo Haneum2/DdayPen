@@ -59,6 +59,7 @@ docs/       PRD 등 문서
 - 손글씨 웹폰트는 **제목·버튼 라벨·D-day·강조**에만 쓴다. 학습 항목 본문·시간·숫자는 **읽기 쉬운 기본 글꼴**을 쓴다.
 - 과목 구분은 색 + 과목명을 함께 표시한다(색에만 의존 금지).
 - 밑줄·동그라미·체크 표시는 SVG 또는 CSS로 구현한다.
+- **날짜·시간 입력은 `DateField`·`TimeField`(바텀시트 + 휠 피커)로 통일한다.** 브라우저 기본 `<input type="date|time">`은 쓰지 않는다. 시간은 오전/오후·시·분(5분 단위), 년은 올해부터 `YEARS_AHEAD`(10)년 뒤까지.
 - 핸드레터링 효과가 가독성을 해치면 가독성을 우선한다. 터치 영역은 충분히 크게 유지한다.
 
 ## 작업 방식
@@ -107,7 +108,7 @@ docs/       PRD 등 문서
 ## 프론트 디자인 구조
 
 - 디자인 토큰: `frontend/src/styles/tokens.css` (색·글꼴·간격). 새 색·간격은 여기에 추가하고 컴포넌트에서 값을 직접 쓰지 않는다.
-- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 날짜·D-day 계산은 `components/dday.js`.
+- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 날짜·시간 입력은 `components/pickers.jsx`(BottomSheet, WheelPicker, DateField, TimeField), 계산은 `components/datetime.js`·`components/dday.js`.
 - 로그인 후 화면은 `layout/AppShell.jsx`(상단 머리글 + 하단 탭 오늘·일정·과목·메모) 안에 라우트로 넣는다.
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`

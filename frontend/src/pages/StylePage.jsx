@@ -1,7 +1,9 @@
 // 스타일 확인용 임시 화면: 공통 컴포넌트를 상태별로 모두 보여 준다.
 import { useEffect, useState } from 'react'
 import { api } from '../api/client.js'
-import { Button, Checkbox, DdayStamp, Mark, SubjectTag, TextInput } from '../components/ui.jsx'
+import { DateField, TimeField } from '../components/pickers.jsx'
+import { todayString } from '../components/dday.js'
+import { Button, Checkbox, ChoiceGroup, DdayStamp, Mark, SubjectTag, TextInput } from '../components/ui.jsx'
 
 const SUBJECTS = ['자료구조', '운영체제', '선형대수', '경제학원론', '영어회화', '데이터베이스']
 const COLORS = ['paper', 'ink', 'ink-soft', 'pen-red', 'pen-blue', 'highlight']
@@ -18,6 +20,9 @@ function HealthStatus() {
 
 export default function StylePage() {
   const [done, setDone] = useState(true)
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('10:30')
+  const [choice, setChoice] = useState('MIXED')
   return (
     <main className="dp-page">
       <h1 className="dp-title">
@@ -49,6 +54,23 @@ export default function StylePage() {
       <TextInput label="과목명" placeholder="예: 자료구조" hint="강의계획서에 적힌 이름 그대로" />
       <TextInput label="시험 범위" defaultValue="3장~" error="끝 단원을 입력해 주세요" />
       <TextInput label="비활성 입력" defaultValue="수정 불가" disabled />
+
+      <h2 className="dp-heading">선택지</h2>
+      <ChoiceGroup
+        legend="시험 형태"
+        name="style-choice"
+        options={[
+          { value: 'MULTIPLE_CHOICE', label: '객관식' },
+          { value: 'WRITTEN', label: '서술형' },
+          { value: 'MIXED', label: '혼합' },
+        ]}
+        value={choice}
+        onChange={setChoice}
+      />
+
+      <h2 className="dp-heading">날짜·시간 (바텀시트 + 휠)</h2>
+      <DateField label="날짜" value={date} onChange={setDate} min={todayString()} clearable hint="오늘 이전은 고를 수 없어요" />
+      <TimeField label="시간" value={time} onChange={setTime} clearable />
 
       <h2 className="dp-heading">체크박스</h2>
       <Checkbox label="3장 핵심 개념 정리 · 90분" checked={done} onChange={(e) => setDone(e.target.checked)} />

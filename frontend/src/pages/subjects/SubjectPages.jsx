@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
-import { daysUntil, parseDate, todayString } from '../../components/dday.js'
+import { formatDateLabel, formatTimeLabel } from '../../components/datetime.js'
+import { daysUntil, todayString } from '../../components/dday.js'
+import { DateField, TimeField } from '../../components/pickers.jsx'
 import { Button, ChoiceGroup, DdayStamp, Mark, SubjectTag, TextInput } from '../../components/ui.jsx'
 import {
   COLORS,
@@ -20,8 +22,8 @@ import './subjects.css'
 const errorMessage = (e) => e.data?.message ?? '잠시 후 다시 시도해 주세요.'
 
 function formatExamDate(exam) {
-  const date = parseDate(exam.date).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
-  return exam.time ? `${date} ${exam.time.slice(0, 5)}` : date
+  const date = formatDateLabel(exam.date)
+  return exam.time ? `${date} ${formatTimeLabel(exam.time)}` : date
 }
 
 function SubjectCard({ subject }) {
@@ -184,16 +186,16 @@ export function SubjectFormPage() {
 
         <h2 className="dp-heading">시험 정보</h2>
         <div className="subjects__row">
-          <TextInput
+          <DateField
             label="시험 날짜"
-            type="date"
             min={todayString()}
             value={form.examDate}
-            onChange={setText('examDate')}
+            onChange={set('examDate')}
+            clearable
             error={errors.examDate}
             hint="모르면 비워 두고 나중에 넣어도 돼요."
           />
-          <TextInput label="시간 (선택)" type="time" value={form.examTime} onChange={setText('examTime')} />
+          <TimeField label="시간 (선택)" value={form.examTime} onChange={set('examTime')} clearable />
         </div>
         <TextInput
           label="시험 범위"
