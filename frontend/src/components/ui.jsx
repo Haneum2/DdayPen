@@ -1,0 +1,90 @@
+// 핸드레터링 공통 컴포넌트 (PRD 섹션 7). 스타일은 components.css.
+import { useId } from 'react'
+import { formatDday } from './dday.js'
+import './components.css'
+
+export function Button({ variant = 'primary', type = 'button', className = '', ...props }) {
+  return <button type={type} className={`dp-btn dp-btn--${variant} ${className}`} {...props} />
+}
+
+export function TextInput({ label, hint, error, id, ...props }) {
+  const autoId = useId()
+  const inputId = id ?? autoId
+  const hintId = `${inputId}-hint`
+  const message = error ?? hint
+  return (
+    <div className="dp-field">
+      <label className="dp-field__label" htmlFor={inputId}>
+        {label}
+      </label>
+      <input
+        id={inputId}
+        className="dp-field__input"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={message ? hintId : undefined}
+        {...props}
+      />
+      {message && (
+        <span id={hintId} className={`dp-field__hint ${error ? 'dp-field__hint--error' : ''}`}>
+          {message}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// 체크하면 손으로 그린 체크가 그려지고 라벨에 취소선이 그어진다.
+export function Checkbox({ label, ...props }) {
+  return (
+    <label className="dp-check">
+      <input type="checkbox" className="dp-check__input" {...props} />
+      <span className="dp-check__box" aria-hidden="true">
+        <svg viewBox="0 0 34 34">
+          <path d="M5 18 L13 27 L31 3" />
+        </svg>
+      </span>
+      <span className="dp-check__label">{label}</span>
+    </label>
+  )
+}
+
+// color: 1~6 (토큰 --subject-N). 색과 함께 과목명을 항상 표시한다.
+export function SubjectTag({ name, color = 1 }) {
+  return (
+    <span className="dp-tag" style={{ '--tag-color': `var(--subject-${color})` }}>
+      {name}
+    </span>
+  )
+}
+
+const MARK_PATHS = {
+  underline: { viewBox: '0 0 100 8', d: 'M1 5 Q 25 1 50 5 T 99 4' },
+  circle: {
+    viewBox: '0 0 100 40',
+    d: 'M60 3 C20 0 2 10 4 22 C6 36 60 40 90 32 C102 26 100 8 70 4 C55 2 40 4 30 7',
+  },
+}
+
+// variant: highlight(형광펜) | underline(밑줄) | circle(동그라미)
+export function Mark({ variant = 'highlight', color, children }) {
+  const shape = MARK_PATHS[variant]
+  return (
+    <mark className={`dp-mark dp-mark--${variant}`} style={color ? { '--mark-color': color } : undefined}>
+      {children}
+      {shape && (
+        <svg viewBox={shape.viewBox} preserveAspectRatio="none" aria-hidden="true">
+          <path d={shape.d} />
+        </svg>
+      )}
+    </mark>
+  )
+}
+
+export function DdayStamp({ days, label }) {
+  return (
+    <div className="dp-stamp" role="img" aria-label={`${label ? `${label} ` : ''}${formatDday(days)}`}>
+      <span className="dp-stamp__value">{formatDday(days)}</span>
+      {label && <span className="dp-stamp__label">{label}</span>}
+    </div>
+  )
+}

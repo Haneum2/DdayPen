@@ -1,0 +1,49 @@
+.auth__brand {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  font-weight: 700;
+}
+.auth__brand a {
+  color: var(--color-pen-red);
+  text-decoration: none;
+}
+
+/* 아이디 입력 + 중복 확인 버튼 */
+.auth__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.auth__row .dp-field {
+  flex: 1;
+  min-width: 0;
+}
+.auth__row .dp-btn {
+  margin-top: calc(var(--text-hand-md) * 1.6 + var(--space-1));
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+.auth__submit {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.auth__notice {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 2px dashed var(--color-ink-soft);
+  border-radius: var(--radius-hand-alt);
+  background: rgba(255, 255, 255, 0.6);
+}
+.auth__notice--error {
+  border-color: var(--color-pen-red);
+  color: var(--color-pen-red);
+}
+
+.auth__links {
+  margin-top: var(--space-5);
+  text-align: center;
+  color: var(--color-ink-soft);
+}

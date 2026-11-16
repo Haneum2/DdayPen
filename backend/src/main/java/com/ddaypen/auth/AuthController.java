@@ -1,0 +1,131 @@
+package com.ddaypen.auth;
+
+import com.ddaypen.user.User;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.io.Serializable;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    /** 세션에 저장되는 로그인 사용자 */
+    public record AuthUser(Long id, String loginId) implements Serializable {
+    }
+
+    record SignupRequest(
+            @NotBlank(message = "아이디를 입력해 주세요.") String loginId,
+            @NotBlank(message = "비밀번호를 입력해 주세요.")
+            @Pattern(regexp = AuthService.PASSWORD_PATTERN, message = AuthService.PASSWORD_RULE) String password,
+            @NotBlank(message = "이메일을 입력해 주세요.")
+            @Email(message = "이메일 형식이 아니에요.") @Size(max = 254) String email) {
+    }
+
+    record LoginRequest(@NotBlank String loginId, @NotBlank String password) {
+    }
+
+    record EmailRequest(@NotBlank @Email String email) {
+    }
+
+    record TokenRequest(@NotBlank String token) {
+    }
+
+    record ResetPasswordRequest(
+            @NotBlank String token,
+            @NotBlank(message = "새 비밀번호를 입력해 주세요.")
+            @Pattern(regexp = AuthService.PASSWORD_PATTERN, message = AuthService.PASSWORD_RULE) String newPassword) {
+    }
+
+    record UserResponse(String loginId, String email) {
+        static UserResponse of(User user) {
+            return new UserResponse(user.getLoginId(), user.getEmail());
+        }
+    }
+
+    private final AuthService authService;
+    private final SecurityContextRepository securityContextRepository;
+
+    public AuthController(AuthService authService, SecurityContextRepository securityContextRepository) {
+        this.authService = authService;
+        this.securityContextRepository = securityContextRepository;
+    }
+
+    /** SPA가 처음 한 번 불러 XSRF-TOKEN 쿠키를 받는다. */
+    @GetMapping("/csrf")
+    public CsrfToken csrf(CsrfToken token) {
+        return token;
+    }
+
+    @GetMapping("/check-id")
+    public AuthService.IdCheck checkId(@RequestParam String loginId) {
+        return authService.checkLoginId(loginId);
+    }
+
+    @PostMapping("/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    public UserResponse signup(@Valid @RequestBody SignupRequest req) {
+        return UserResponse.of(authService.signup(req.loginId(), req.password(), req.email()));
+    }
+
+    @PostMapping("/verify-email")
+    public void verifyEmail(@Valid @RequestBody TokenRequest req) {
+        authService.verifyEmail(req.token());
+    }
+
+    @PostMapping("/resend-verification")
+    public void resendVerification(@Valid @RequestBody EmailRequest req) {
+        authService.resendVerification(req.email());
+    }
+
+    @PostMapping("/login")
+    public UserResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request,
+            HttpServletResponse response) {
+        User user = authService.login(req.loginId(), req.password());
+
+        // 세션 고정 공격 방지: 기존 세션이 있으면 ID를 바꾼다.
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
+        }
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new AuthUser(user.getId(), user.getLoginId()), null, List.of()));
+        SecurityContextHolder.setContext(context);
+        securityContextRepository.saveContext(context, request, response);
+        return UserResponse.of(user);
+    }
+
+    @GetMapping("/me")
+    public AuthUser me(@AuthenticationPrincipal AuthUser user) {
+        return user;
+    }
+
+    @PostMapping("/password-reset/request")
+    public void requestPasswordReset(@Valid @RequestBody EmailRequest req) {
+        authService.requestPasswordReset(req.email());
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        authService.resetPassword(req.token(), req.newPassword());
+    }
+}

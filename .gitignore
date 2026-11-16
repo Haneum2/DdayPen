@@ -1,0 +1,38 @@
+# 환경 변수 / 비밀 값
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 백엔드 빌드 (Gradle / Maven)
+.gradle/
+build/
+target/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 프론트엔드 빌드 / 의존성
+node_modules/
+dist/
+coverage/
+.vite/
+
+# 로그
+*.log
+logs/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+bin/
+
+# OS
+.DS_Store
+Thumbs.db

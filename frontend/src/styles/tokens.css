@@ -1,0 +1,47 @@
+/* 디데이펜 디자인 토큰 (PRD 섹션 7: 핸드레터링) */
+:root {
+  /* 종이와 잉크 */
+  --color-paper: #fdfbf4;
+  --color-paper-line: rgba(84, 128, 190, 0.14);
+  --color-ink: #2b2a33;
+  --color-ink-soft: #66636f;
+  --color-ink-faint: #a9a6b0;
+  --color-pen-red: #d9483b;     /* 도장·오류·취소선 */
+  --color-pen-blue: #2f5fb3;    /* 링크·포커스 */
+  --color-highlight: #fff176;   /* 기본 형광펜 */
+
+  /* 과목 색 (형광펜·스티커 톤). 색만으로 구분하지 않고 과목명을 함께 쓴다. */
+  --subject-1: #ffb3c6;
+  --subject-2: #ffcf8a;
+  --subject-3: #fff07a;
+  --subject-4: #b6e8a0;
+  --subject-5: #a6d2ff;
+  --subject-6: #d4b8ff;
+
+  /* 글꼴: 손글씨는 제목·라벨·D-day·강조, 본문·시간·숫자는 기본 글꼴 */
+  --font-hand: 'Gaegu', 'Comic Sans MS', cursive;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-hand-md: 1.25rem;  /* 손글씨는 같은 크기에서 작아 보여 한 단계 키운다 */
+  --text-hand-lg: 1.75rem;
+  --text-hand-xl: 2.5rem;
+
+  /* 간격 (4px 단위) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* 손으로 그린 듯한 불규칙 모서리 */
+  --radius-hand: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --radius-hand-alt: 15px 225px 15px 255px / 255px 15px 225px 15px;
+  --border-ink: 2px solid var(--color-ink);
+
+  --touch-min: 44px;
+  --line-gap: 32px; /* 줄 노트 간격 */
+}

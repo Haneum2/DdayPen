@@ -1,0 +1,19 @@
+package com.ddaypen.mail;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+/** 개발용: 실제로 보내지 않고 로그에 출력한다. prod 프로필에서는 꺼지므로 실제 구현체가 없으면 기동에 실패한다. */
+@Component
+@Profile("!prod")
+public class LoggingEmailSender implements EmailSender {
+
+    private static final Logger log = LoggerFactory.getLogger(LoggingEmailSender.class);
+
+    @Override
+    public void send(String to, String subject, String body) {
+        log.info("\n[개발용 메일] to={}\n제목: {}\n{}", to, subject, body);
+    }
+}
