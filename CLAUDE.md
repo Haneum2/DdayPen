@@ -41,7 +41,7 @@ docs/       PRD 등 문서
 
 - 일정의 날짜·시간 배분(생성·재조정)은 **AI 없이 규칙 기반 로직**으로 처리한다. AI는 (1) 메모 해석·구조화, (2) 학습 항목 문구와 배치 이유 작성에만 쓴다. (PRD 섹션 6·9)
 - 일정 배분 규칙은 **`docs/schedule-rules.md`(승인됨)**를 따른다. 규칙·계수를 바꾸면 이 문서를 먼저 고친다.
-- 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다.
+- 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다. 추가 복습(R14)은 종류 `REVIEW` + 이유 코드 `EXTRA_REVIEW`로 구분하고, 기본 배치가 끝난 뒤 남는 시간에만 넣는다(재조정 때 가장 먼저 줄어듦).
 - 일정 API: `POST /api/schedule/preview`(저장 안 함) → `POST /api/schedule/accept`(`previewHash`로 같은 결과인지 서버가 다시 계산해 확인). 항목은 `GET /api/tasks`, 체크·고정은 `PATCH /api/tasks/{id}`. 범위 항목은 과목 저장 때 `exam.scopeItems`로, 또는 `PUT /api/subjects/{id}/scope-items`(목록 전체 교체, AI 분석 확정도 이 API).
 - 규칙 기반 일정 로직은 AI 호출과 분리한다. AI 한도 소진·장애 시에도 일정 생성·재조정은 동작해야 한다.
 - AI 호출은 **서버에서만** 한다. 브라우저에 API 키(서비스 키·사용자 키)를 노출하지 않는다.

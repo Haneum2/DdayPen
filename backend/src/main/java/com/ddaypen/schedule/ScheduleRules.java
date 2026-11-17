@@ -42,7 +42,20 @@ public record ScheduleRules(
         @DefaultValue("0.10") double slackPhaseRatio,
         @DefaultValue("0.10") double finalPhaseRatio,
         /** R8-5: 가용일이 이 수 이하이면 구간을 나누지 않는다 */
-        @DefaultValue("3") int shortWindowDays) {
+        @DefaultValue("3") int shortWindowDays,
+        /** R14 추가 복습: 여유 시간이 총 시간의 이 비율 이상일 때만 */
+        @DefaultValue("0.3") double extraSpareMinRatio,
+        /** 학습을 마친 날부터 며칠 뒤에 추가 복습을 넣을지(회차 순서) */
+        @DefaultValue({"1", "3", "7", "14"}) List<Integer> extraReviewIntervals,
+        /** 항목당 추가 복습 횟수: 보통 / 중요도 높음·확실하지 않음 */
+        @DefaultValue("3") int extraReviewCount,
+        @DefaultValue("4") int extraReviewCountFrequent,
+        /** 추가 복습 1회 길이: 기본 / 분량 많음 */
+        @DefaultValue("30") int extraReviewMin,
+        @DefaultValue("40") int extraReviewLargeMin,
+        /** R14-6: 시험까지 이 일수 이상이면 학습 구간을 줄인다 */
+        @DefaultValue("40") int longTermDays,
+        @DefaultValue("0.35") double longTermLearnPhaseRatio) {
 
     /** 설정 파일 없이 문서 기본값으로 만든다(단위 테스트용). */
     public static ScheduleRules defaults() {

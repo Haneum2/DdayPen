@@ -95,8 +95,15 @@ class ScheduleEngineTest {
         return subject + " " + t.title().replaceAll(" \\(.*\\)$", "") + " " + t.minutes();
     }
 
+    /** R14 추가 복습인지. 기본 배치 규칙을 검사할 때는 뺀다. */
+    static boolean isExtra(Task t) {
+        return t.reason().code().equals("EXTRA_REVIEW");
+    }
+
+    /** 기본 배치(추가 복습 제외) 분 합계 */
     static int sum(Plan p, long subject, Long item, TaskKind kind) {
         return p.tasks().stream()
+                .filter(t -> !isExtra(t))
                 .filter(t -> t.subjectId() == subject && java.util.Objects.equals(t.scopeItemId(), item) && t.kind() == kind)
                 .mapToInt(Task::minutes).sum();
     }
@@ -385,12 +392,13 @@ class ScheduleEngineTest {
     // ---------- R8 구간 나누기: 남은 기간별 ----------
 
     static List<LocalDate> datesOf(Plan p, long subject, TaskKind kind) {
-        return p.tasks().stream().filter(t -> t.subjectId() == subject && t.kind() == kind && t.date() != null)
+        return p.tasks().stream().filter(t -> !isExtra(t) && t.subjectId() == subject && t.kind() == kind && t.date() != null)
                 .map(Task::date).distinct().sorted().toList();
     }
 
     static int minutesOn(Plan p, long subject, LocalDate date) {
-        return p.tasks().stream().filter(t -> t.subjectId() == subject && date.equals(t.date())).mapToInt(Task::minutes).sum();
+        return p.tasks().stream().filter(t -> !isExtra(t) && t.subjectId() == subject && date.equals(t.date()))
+                .mapToInt(Task::minutes).sum();
     }
 
     static void noDayOverCapacity(Plan p) {
@@ -433,7 +441,7 @@ class ScheduleEngineTest {
         assertThat(on(p, dec.plusDays(14))).isEmpty(); // 총정리 구간 12/15~17 중 60분은 두 조각이라 12/15는 비어 있다
         assertThat(on(p, dec.plusDays(15))).containsExactly("운영체제 총정리 30"); // 60분 → 30 + 30
         assertThat(on(p, dec.plusDays(16))).containsExactly("운영체제 총정리 30");
-        assertThat(p.tasks()).filteredOn(t -> t.date() != null)
+        assertThat(p.tasks()).filteredOn(t -> t.date() != null && !isExtra(t))
                 .allMatch(t -> minutesOn(p, OS, t.date()) >= 30); // 최소 단위
         noDayOverCapacity(p);
     }
@@ -539,5 +547,183 @@ class ScheduleEngineTest {
         assertThat(day(p, nov(19)).planned()).isLessThanOrEqualTo(200);
         assertThat(day(p, nov(19)).planned() - minutesOn(p, DS, nov(19))).isEqualTo(90);
         assertThat(p.shortage()).isNull();
+    }
+
+    // ---------- R14 여유 시간 활용 (추가 복습) ----------
+
+    static final List<Integer> GAPS = List.of(1, 3, 7, 14);
+
+    static List<Task> extras(Plan p, long subject, Long item) {
+        return p.tasks().stream().filter(t -> isExtra(t) && t.subjectId() == subject
+                && java.util.Objects.equals(t.scopeItemId(), item)).sorted(java.util.Comparator.comparing(Task::date)).toList();
+    }
+
+    static LocalDate learnEnd(Plan p, long subject, Long item) {
+        return p.tasks().stream().filter(t -> !isExtra(t) && t.subjectId() == subject && t.kind() == TaskKind.LEARN
+                && java.util.Objects.equals(t.scopeItemId(), item) && t.date() != null)
+                .map(Task::date).max(LocalDate::compareTo).orElseThrow();
+    }
+
+    /** 회차 i(0부터)는 학습을 마친 날 + 간격[i] 이후, 다음 간격 전에 놓인다 */
+    static void spacedAfterLearning(Plan p, long subject, Long item) {
+        LocalDate anchor = learnEnd(p, subject, item);
+        List<Task> xs = extras(p, subject, item);
+        for (int i = 0; i < xs.size(); i++) {
+            LocalDate d = xs.get(i).date();
+            assertThat(d).as("%d회차", i + 1).isAfterOrEqualTo(anchor.plusDays(GAPS.get(i)));
+            if (i + 1 < GAPS.size()) {
+                assertThat(d).as("%d회차", i + 1).isBefore(anchor.plusDays(GAPS.get(i + 1)));
+            }
+            assertThat(xs.get(i).kind()).isEqualTo(TaskKind.REVIEW);
+            assertThat(xs.get(i).title()).contains("추가 복습 (" + (i + 1) + "/");
+        }
+    }
+
+    static final LocalDate DAY60 = nov(18).plusDays(60);
+
+    @Test
+    void R14_60일_하루_30분이면_여유가_없어_추가_복습이_없다() {
+        Plan p = plan(WED_10AM, week(30, 30, 30), List.of(ds(DAY60, dsItems())));
+
+        // 하루 가용 20분(30 × 0.85 → 10분 단위 내림): 최소 단위가 그날 가용으로 낮아져 일정이 만들어진다
+        assertThat(day(p, nov(18)).capacity()).isEqualTo(20);
+        assertThat(p.shortage()).isNull();
+        assertThat(p.tasks()).noneMatch(ScheduleEngineTest::isExtra);
+        noDayOverCapacity(p);
+    }
+
+    @Test
+    void R14_60일_하루_2시간이면_추가_복습이_간격대로_들어가고_항목당_상한을_넘지_않는다() {
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, dsItems())));
+
+        assertThat(extras(p, DS, 13L)).hasSize(4); // 3장 높음: 1·3·7·14일
+        assertThat(extras(p, DS, 14L)).hasSize(3); // 4장 보통: 1·3·7일
+        assertThat(extras(p, DS, 15L)).hasSize(4);
+        for (Long item : List.of(13L, 14L, 15L)) {
+            spacedAfterLearning(p, DS, item);
+        }
+        assertThat(extras(p, DS, 13L)).extracting(Task::title)
+                .containsExactly("3장 추가 복습 (1/4)", "3장 추가 복습 (2/4)", "3장 추가 복습 (3/4)", "3장 추가 복습 (4/4)");
+        assertThat(extras(p, DS, 13L).get(2).reason().text()).endsWith("추가 복습 · 학습 7일 뒤");
+        assertThat(extras(p, DS, 13L)).allMatch(t -> t.minutes() == 30);
+        // 기본 배치는 그대로: 학습·기본 복습·총정리 분량이 같다
+        assertThat(sum(p, DS, 13L, TaskKind.LEARN)).isEqualTo(300);
+        assertThat(sum(p, DS, 13L, TaskKind.REVIEW)).isEqualTo(90);
+        noDayOverCapacity(p);
+        assertThat(p.shortage()).isNull();
+    }
+
+    @Test
+    void R14_6_40일_이상이면_학습을_앞쪽에서_끝낸다() {
+        // 가용일 60일 → 학습 구간 21일(35%)이라 학습은 12/8까지, 그 뒤는 복습
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, dsItems())));
+        assertThat(datesOf(p, DS, TaskKind.LEARN).get(datesOf(p, DS, TaskKind.LEARN).size() - 1)).isEqualTo(LocalDate.of(2026, 12, 8));
+        assertThat(datesOf(p, DS, TaskKind.REVIEW)).allMatch(d -> d.isAfter(LocalDate.of(2026, 12, 8)));
+
+        // 30일이면 기존 비율(학습 약 55%) 그대로
+        Plan p30 = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(18).plusDays(30), dsItems())));
+        List<LocalDate> learn30 = datesOf(p30, DS, TaskKind.LEARN);
+        assertThat(learn30.get(learn30.size() - 1)).isAfter(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void R14_여유일과_총정리_구간은_추가_복습으로_채우지_않고_남는_날은_비워_둔다() {
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, dsItems())));
+        LocalDate lastExtra = p.tasks().stream().filter(ScheduleEngineTest::isExtra).map(Task::date).max(LocalDate::compareTo).orElseThrow();
+        // 시험 전 열흘(여유일·총정리 구간)에는 추가 복습이 없다
+        assertThat(lastExtra).isBefore(DAY60.minusDays(10));
+        // 상한까지 채운 뒤 남는 날은 비어 있다(쉬는 날)
+        assertThat(p.days().stream().filter(d -> d.capacity() > 0 && d.planned() == 0).count()).isGreaterThan(10);
+    }
+
+    @Test
+    void R14_분량_많음은_추가_복습을_조금_길게() {
+        List<ItemIn> items = List.of(new ItemIn(13L, "3장", Importance.NORMAL, Volume.LARGE),
+                new ItemIn(14L, "4장", Importance.NORMAL, Volume.NORMAL));
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, items)));
+        assertThat(extras(p, DS, 13L)).isNotEmpty().allMatch(t -> t.minutes() == 40);
+        assertThat(extras(p, DS, 14L)).isNotEmpty().allMatch(t -> t.minutes() == 30);
+    }
+
+    @Test
+    void R14_중요도_높음과_확실하지_않음은_보통보다_추가_복습이_많다() {
+        List<ItemIn> items = List.of(item(13L, "3장", Importance.HIGH), item(14L, "4장", Importance.NORMAL),
+                item(15L, "5장", Importance.UNSURE));
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, items)));
+        assertThat(extras(p, DS, 13L).size()).isGreaterThan(extras(p, DS, 14L).size());
+        assertThat(extras(p, DS, 15L).size()).isGreaterThan(extras(p, DS, 14L).size());
+    }
+
+    @Test
+    void R14_30일_과목_여러_개도_과목마다_추가_복습이_들어가고_하루_상한을_넘지_않는다() {
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(18).plusDays(30), dsItems()), os(nov(18).plusDays(28))));
+
+        for (Long item : List.of(13L, 14L, 15L)) {
+            assertThat(extras(p, DS, item)).isNotEmpty();
+            spacedAfterLearning(p, DS, item);
+        }
+        for (Long item : List.of(21L, 22L, 23L)) {
+            assertThat(extras(p, OS, item)).isNotEmpty();
+            spacedAfterLearning(p, OS, item);
+        }
+        noDayOverCapacity(p);
+        assertThat(p.shortage()).isNull();
+    }
+
+    @Test
+    void R14_3일처럼_짧으면_추가_복습이_없다() {
+        Plan p = plan(WED_10AM, week(600, 600, 600), List.of(ds(nov(21), List.of(item(13L, "3장", Importance.HIGH)))));
+        assertThat(p.shortage()).isNull(); // 시간이 넉넉해도
+        assertThat(p.tasks()).noneMatch(ScheduleEngineTest::isExtra);
+    }
+
+    @Test
+    void R14_여유가_작은_문서_예시에는_추가_복습이_없다() {
+        assertThat(example1().tasks()).noneMatch(ScheduleEngineTest::isExtra);
+    }
+
+    // ---------- 재조정 우선순위: 추가 복습이 먼저 줄어든다 ----------
+
+    @Test
+    void 재조정_일정이_밀려_여유가_줄면_학습은_그대로_두고_추가_복습부터_없어진다() {
+        LocalDate exam = LocalDate.of(2026, 12, 18);
+        Map<DayOfWeek, Integer> week = week(180, 180, 0);
+        Plan before = plan(WED_10AM, week, List.of(ds(exam, dsItems())));
+        assertThat(before.tasks()).anyMatch(ScheduleEngineTest::isExtra);
+
+        // 아무것도 못 한 채 12/7에 다시 만든다: 가용 10일 1500분 중 필요 1120 + 여유일 150 → 여유 15%
+        Plan after = plan(LocalDateTime.of(2026, 12, 7, 9, 0), week, List.of(ds(exam, dsItems())), List.of(), Set.of());
+        assertThat(after.tasks()).noneMatch(ScheduleEngineTest::isExtra);
+        assertThat(after.shortage()).isNull();
+        assertThat(sum(after, DS, 13L, TaskKind.LEARN) + sum(after, DS, 14L, TaskKind.LEARN) + sum(after, DS, 15L, TaskKind.LEARN))
+                .isEqualTo(800);
+    }
+
+    @Test
+    void 재조정_완료하거나_고정한_추가_복습은_남고_회차에_센다() {
+        // 3장 학습 완료(11/10), 1회차 추가 복습 완료(11/11), 2회차는 11/19에 고정
+        List<ExistingTask> existing = List.of(
+                new ExistingTask(DS, 13L, TaskKind.LEARN, nov(10), 300, true, false),
+                new ExistingTask(DS, 13L, TaskKind.REVIEW, nov(11), 30, true, false, true),
+                new ExistingTask(DS, 13L, TaskKind.REVIEW, nov(19), 30, false, true, true));
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, dsItems())), existing, Set.of());
+
+        // 기본 복습 90분은 그대로(추가 복습 분을 기본 복습에서 빼지 않는다)
+        assertThat(sum(p, DS, 13L, TaskKind.REVIEW)).isEqualTo(90);
+        // 4회 중 2회는 이미 있으므로 새로 만드는 것은 많아야 2회(3·4회차)
+        assertThat(extras(p, DS, 13L)).hasSizeLessThanOrEqualTo(2)
+                .allMatch(t -> t.title().startsWith("3장 추가 복습 (3/4)") || t.title().startsWith("3장 추가 복습 (4/4)"));
+        // 고정한 날의 가용에서 30분을 먼저 뺀다
+        assertThat(day(p, nov(19)).planned()).isGreaterThanOrEqualTo(30);
+    }
+
+    @Test
+    void 재조정_지난_날_못_한_추가_복습은_다시_넣지_않는다() {
+        // 3장 학습은 11/10에 끝냈다 → 1·3·7일 뒤(11/11·13·17)는 이미 지났고 14일 뒤(11/24)만 남는다
+        List<ExistingTask> existing = List.of(new ExistingTask(DS, 13L, TaskKind.LEARN, nov(10), 300, true, false));
+        Plan p = plan(WED_10AM, week(120, 120, 120), List.of(ds(DAY60, dsItems())), existing, Set.of());
+
+        assertThat(extras(p, DS, 13L)).extracting(Task::title).containsExactly("3장 추가 복습 (4/4)");
+        assertThat(extras(p, DS, 13L).get(0).date()).isAfterOrEqualTo(nov(24));
     }
 }

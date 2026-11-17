@@ -33,9 +33,17 @@ public final class ScheduleEngine {
     public record ItemIn(Long id, String name, Importance importance, Volume volume) {
     }
 
-    /** 이미 저장된 항목. 완료한 분은 남은 분량에서 빼고, 기준일 이후의 완료·고정 항목은 그날 가용 시간에서도 뺀다. */
+    /**
+     * 이미 저장된 항목. 완료한 분은 남은 분량에서 빼고, 기준일 이후의 완료·고정 항목은 그날 가용 시간에서도 뺀다.
+     * extra: 추가 복습(R14). 기본 복습 분량에서 빼지 않고 추가 복습 횟수에 센다.
+     */
     public record ExistingTask(long subjectId, Long scopeItemId, TaskKind kind, LocalDate date, int minutes,
-            boolean done, boolean locked) {
+            boolean done, boolean locked, boolean extra) {
+
+        public ExistingTask(long subjectId, Long scopeItemId, TaskKind kind, LocalDate date, int minutes,
+                boolean done, boolean locked) {
+            this(subjectId, scopeItemId, kind, date, minutes, done, locked, false);
+        }
     }
 
     /** 빼기 후보를 고를 때 쓰는 열쇠. "범위 전체" 항목은 scopeItemId가 null이다. */
@@ -97,6 +105,9 @@ public final class ScheduleEngine {
         final int total;
         int rem;
         int initialRem;
+        int extraNo; // R14 추가 복습이면 회차(1부터), 아니면 0
+        int extraOf;
+        int extraGap; // 학습 며칠 뒤인지
 
         Unit(SubjectState s, Long itemId, String name, Importance importance, TaskKind kind, int order, int total) {
             this.s = s;
@@ -110,6 +121,9 @@ public final class ScheduleEngine {
         }
 
         String baseTitle() {
+            if (extraNo > 0) {
+                return name + " 추가 복습 (" + extraNo + "/" + extraOf + ")";
+            }
             return kind == TaskKind.FINAL ? "총정리" : name + (kind == TaskKind.LEARN ? " 학습" : " 복습");
         }
 
@@ -196,6 +210,7 @@ public final class ScheduleEngine {
             for (LocalDate d = start; d.isBefore(end); d = d.plusDays(1)) {
                 allocateDay(d);
             }
+            placeExtraReviews();
         }
 
         // R1·R2·R7-4·R11: 날짜별 가용 시간
@@ -271,7 +286,7 @@ public final class ScheduleEngine {
             s.fin = new Unit(s, null, "총정리", Importance.NORMAL, TaskKind.FINAL, Integer.MAX_VALUE, fin);
 
             for (ExistingTask t : in().existing()) {
-                if (t.subjectId() != in.id() || !(t.done() || isKept(t))) {
+                if (t.subjectId() != in.id() || t.extra() || !(t.done() || isKept(t))) {
                     continue;
                 }
                 if (t.kind() == TaskKind.FINAL) {
@@ -342,6 +357,14 @@ public final class ScheduleEngine {
                 rv--;
             }
             int l = n - f - b - rv;
+            if (ChronoUnit.DAYS.between(start, s.in.examDate()) >= r.longTermDays()) {
+                // R14-6: 시험까지 오래 남았으면 학습은 앞쪽에서 끝내고 그 날들을 복습 구간에 준다
+                int shorter = Math.max(1, (int) Math.round(n * r.longTermLearnPhaseRatio()));
+                if (shorter < l) {
+                    rv += l - shorter;
+                    l = shorter;
+                }
+            }
             s.learnDays = w.subList(0, l);
             // 학습을 이미 다 했으면(재조정) 학습 구간 날도 복습이 쓴다
             s.reviewDays = learn == 0 ? w.subList(0, l + rv) : w.subList(l, l + rv);
@@ -359,7 +382,7 @@ public final class ScheduleEngine {
             if (m == 0 || total <= 0) {
                 return sel;
             }
-            int k = Math.max(1, Math.min(m, total / r.minTask()));
+            int k = Math.max(1, Math.min(m, total / minUnit(days)));
             for (int i = 0; i < k; i++) {
                 sel.add(days.get((int) Math.floor((i + 0.5) * m / k)));
             }
@@ -372,7 +395,7 @@ public final class ScheduleEngine {
             if (fd.isEmpty()) {
                 return; // fin.rem 그대로 = 부족분
             }
-            int k = Math.max(1, Math.min(fd.size(), s.fin.total / r.minTask()));
+            int k = Math.max(1, Math.min(fd.size(), s.fin.total / minUnit(fd)));
             List<Integer> parts = evenParts(s.fin.total, k);
             for (int i = 0; i < k; i++) {
                 int part = parts.get(i);
@@ -468,8 +491,18 @@ public final class ScheduleEngine {
             return (int) (ceilDiv(rem, left * r.slot()) * r.slot());
         }
 
+        /** 최소 단위: MIN_TASK. 단, 하루 가용이 그보다 작은 날은 그 가용(하루 30분 → 가용 20분이면 20분) */
+        int minUnit(LocalDate d) {
+            return Math.max(r.slot(), Math.min(r.minTask(), capacity.get(d)));
+        }
+
+        int minUnit(List<LocalDate> days) {
+            return days.stream().mapToInt(this::minUnit).min().orElse(r.minTask());
+        }
+
         /** 배정된 분량을 과목 순서대로 항목에 채운다. 남은 그날 시간을 돌려준다. */
         int cut(SubjectState s, LocalDate d, int budget, int capLeft) {
+            int min = minUnit(d);
             for (Unit u : s.units) {
                 if (budget <= 0) {
                     break;
@@ -479,11 +512,11 @@ public final class ScheduleEngine {
                 }
                 int piece = Math.min(budget, u.rem);
                 int after = u.rem - piece;
-                if (after > 0 && after < r.minTask() && u.rem <= capLeft) {
+                if (after > 0 && after < min && u.rem <= capLeft) {
                     piece = u.rem; // 30분 미만 꼬리는 오늘 함께 끝낸다
                 }
                 boolean continuing = alloc.containsKey(d) && alloc.get(d).containsKey(u);
-                if (piece < r.minTask() && piece < u.rem && !continuing) {
+                if (piece < min && piece < u.rem && !continuing) {
                     break; // 30분 미만으로는 새 항목을 시작하지 않는다(순서는 건너뛰지 않음)
                 }
                 put(d, u, piece);
@@ -496,9 +529,99 @@ public final class ScheduleEngine {
         void put(LocalDate d, Unit u, int minutes) {
             alloc.computeIfAbsent(d, k -> new LinkedHashMap<>()).merge(u, minutes, Integer::sum);
             u.rem -= minutes;
-            if (u.kind == TaskKind.FINAL || u.s.imminent) {
+            if (u.kind == TaskKind.FINAL || u.s.imminent || u.extraNo > 0) {
                 free.put(d, free.get(d) - minutes);
             }
+        }
+
+        // R14: 여유 시간 활용. 기존 배치(R7·R8)가 다 끝난 뒤 남는 시간에만 추가 복습을 넣는다
+        void placeExtraReviews() {
+            List<SubjectState> normal = subjects.stream().filter(s -> !s.imminent).toList();
+            if (normal.stream().anyMatch(s -> s.unplaced() > 0)) {
+                return; // 부족하면 추가 복습 없음
+            }
+            // 여유 시간 = 시험 전날까지 쓸 수 있는 총 시간 − (학습 + 기본 복습 + 총정리 + 여유일 가용)
+            Set<LocalDate> days = new java.util.HashSet<>();
+            Set<LocalDate> slack = new java.util.HashSet<>();
+            int need = 0;
+            for (SubjectState s : normal) {
+                days.addAll(s.window);
+                slack.addAll(s.slackDays);
+                need += s.units.stream().mapToInt(u -> u.initialRem).sum() + (s.fin != null ? s.fin.total : 0);
+            }
+            int total = days.stream().mapToInt(base::get).sum();
+            need += slack.stream().mapToInt(base::get).sum();
+            if (total <= 0 || total - need < r.extraSpareMinRatio() * total) {
+                return; // 여유가 작으면 기존 동작 그대로
+            }
+            for (SubjectState s : normal) {
+                if (s.shortMode || s.workEnd == null) {
+                    continue;
+                }
+                Set<LocalDate> allowed = new java.util.HashSet<>(s.learnDays);
+                allowed.addAll(s.reviewDays); // 여유일·총정리 구간에는 넣지 않는다
+                LocalDate last = allowed.stream().max(Comparator.naturalOrder()).orElseThrow();
+                // 중요도 높음·확실하지 않음 먼저, 그다음 범위 순서
+                List<Unit> learns = s.units.stream().filter(u -> u.kind == TaskKind.LEARN)
+                        .sorted(Comparator.comparingInt((Unit u) -> frequent(u) ? 0 : 1).thenComparingInt(u -> u.order))
+                        .toList();
+                for (Unit lu : learns) {
+                    LocalDate anchor = learnedOn(s, lu);
+                    if (anchor == null) {
+                        continue; // 학습이 배치되지 않은 항목은 대상이 아니다
+                    }
+                    List<Integer> gaps = r.extraReviewIntervals();
+                    int max = Math.min(gaps.size(), frequent(lu) ? r.extraReviewCountFrequent() : r.extraReviewCount());
+                    int minutes = volumeOf(s, lu.itemId) == Volume.LARGE ? r.extraReviewLargeMin() : r.extraReviewMin();
+                    // 이미 했거나 고정한 추가 복습은 회차에 센다
+                    int already = (int) in.existing().stream()
+                            .filter(t -> t.extra() && t.subjectId() == s.in.id() && java.util.Objects.equals(t.scopeItemId(), lu.itemId)
+                                    && (t.done() || isKept(t)))
+                            .count();
+                    for (int i = already; i < max; i++) {
+                        LocalDate want = anchor.plusDays(gaps.get(i));
+                        if (want.isBefore(start)) {
+                            continue; // 지난 회차는 다시 넣지 않는다(선택 항목이라 밀린 학습보다 앞서면 안 된다)
+                        }
+                        LocalDate until = i + 1 < gaps.size() ? anchor.plusDays(gaps.get(i + 1)) : last.plusDays(1);
+                        for (LocalDate d = want; d.isBefore(until) && !d.isAfter(last); d = d.plusDays(1)) {
+                            if (allowed.contains(d) && free.get(d) >= minutes) {
+                                Unit x = new Unit(s, lu.itemId, lu.name, lu.importance, TaskKind.REVIEW, lu.order, minutes);
+                                x.extraNo = i + 1;
+                                x.extraOf = max;
+                                x.extraGap = gaps.get(i);
+                                put(d, x, minutes);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        boolean frequent(Unit u) {
+            return u.importance == Importance.HIGH || u.importance == Importance.UNSURE;
+        }
+
+        Volume volumeOf(SubjectState s, Long itemId) {
+            return s.in.items().stream().filter(i -> java.util.Objects.equals(i.id(), itemId)).map(ItemIn::volume)
+                    .findFirst().orElse(Volume.NORMAL);
+        }
+
+        /** 그 항목의 학습을 마친 날: 이번 계산에서 배치한 마지막 날, 이미 다 했으면 마지막 완료 날. 다 못 넣었으면 null */
+        LocalDate learnedOn(SubjectState s, Unit lu) {
+            if (lu.rem > 0 || lu.total == 0) {
+                return null;
+            }
+            LocalDate placed = alloc.entrySet().stream().filter(e -> e.getValue().containsKey(lu))
+                    .map(Map.Entry::getKey).max(Comparator.naturalOrder()).orElse(null);
+            if (placed != null) {
+                return placed;
+            }
+            return in.existing().stream()
+                    .filter(t -> !t.extra() && t.done() && t.kind() == TaskKind.LEARN && t.subjectId() == s.in.id()
+                            && java.util.Objects.equals(t.scopeItemId(), lu.itemId) && t.date() != null)
+                    .map(ExistingTask::date).max(Comparator.naturalOrder()).orElse(null);
         }
 
         // ---------- 결과 만들기 ----------
@@ -558,13 +681,16 @@ public final class ScheduleEngine {
 
         /** 하루 안의 순서: 총정리 → 시험이 가까운 과목부터 → 과목 안에서는 R5 순서 */
         int dayGroup(Unit u) {
-            return u.kind == TaskKind.FINAL ? 0 : 1;
+            return u.kind == TaskKind.FINAL ? 0 : u.extraNo > 0 ? 2 : 1; // 추가 복습은 그날 맨 뒤
         }
 
         Reason reason(Unit u, LocalDate d) {
             long dday = ChronoUnit.DAYS.between(d, u.s.in.examDate());
             if (u.s.imminent) {
                 return new Reason("IMMINENT", u.kind == TaskKind.FINAL ? "내일 시험 · 총정리" : "내일 시험 · 중요도 높음");
+            }
+            if (u.extraNo > 0) {
+                return new Reason("EXTRA_REVIEW", "D-" + dday + " · 추가 복습 · 학습 " + u.extraGap + "일 뒤");
             }
             if (u.kind == TaskKind.FINAL) {
                 return u.s.finalMoved

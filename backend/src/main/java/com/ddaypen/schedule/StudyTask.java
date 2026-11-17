@@ -68,7 +68,8 @@ public class StudyTask {
     }
 
     ScheduleEngine.ExistingTask toExisting() {
-        return new ScheduleEngine.ExistingTask(subjectId, scopeItemId, kind, date, minutes, done, locked);
+        return new ScheduleEngine.ExistingTask(subjectId, scopeItemId, kind, date, minutes, done, locked,
+                "EXTRA_REVIEW".equals(reasonCode));
     }
 
     void setDone(boolean done) {

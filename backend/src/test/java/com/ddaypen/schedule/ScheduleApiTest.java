@@ -154,9 +154,11 @@ class ScheduleApiTest {
         String again = accept(alice, "{}");
         List<Integer> ids = JsonPath.read(again, "$[*].id");
         assertThat(ids.stream().map(Integer::longValue)).contains(first, second);
-        int total = JsonPath.<List<Integer>>read(again, "$[*].minutes").stream().mapToInt(Integer::intValue).sum();
-        int before = JsonPath.<List<Integer>>read(tasks, "$[*].minutes").stream().mapToInt(Integer::intValue).sum();
-        assertThat(total).isEqualTo(before); // 같은 내용을 두 번 넣지 않는다
+        // 같은 내용을 두 번 넣지 않는다(추가 복습은 남는 시간에 따라 달라질 수 있어 뺀다)
+        String base = "$[?(@.reasonCode != 'EXTRA_REVIEW')].minutes";
+        int total = JsonPath.<List<Integer>>read(again, base).stream().mapToInt(Integer::intValue).sum();
+        int before = JsonPath.<List<Integer>>read(tasks, base).stream().mapToInt(Integer::intValue).sum();
+        assertThat(total).isEqualTo(before);
     }
 
     @Test
@@ -186,7 +188,7 @@ class ScheduleApiTest {
         String exclude = "{\"exclude\":[{\"subjectId\":%d,\"scopeItemId\":%d,\"kind\":\"REVIEW\"}]}".formatted(id, item);
 
         String preview = call(alice, post("/api/schedule/preview"), exclude).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<String>>read(preview, "$.tasks[*].kind")).doesNotContain("REVIEW");
+        assertThat(JsonPath.<List<String>>read(preview, "$.tasks[?(@.reason.code != 'EXTRA_REVIEW')].kind")).doesNotContain("REVIEW");
     }
 
     // ---------- 항목 권한 ----------
