@@ -114,7 +114,11 @@ test('체크 저장이 실패하면 원래대로 되돌리고 알린다', async 
 test('플래너 날짜별·과목별 보기', async () => {
   stubApi({
     ...signedIn,
-    'GET /tasks': [task(1), task(2, { date: addDays(TODAY, 1), title: '4장 학습', done: true })],
+    'GET /tasks': [
+      task(1),
+      task(2, { date: addDays(TODAY, 1), title: '4장 학습', done: true }),
+      task(3, { subjectId: 2, scopeItemId: 21, title: '1장 학습', date: addDays(TODAY, 2) }),
+    ],
   })
   renderAt('/planner')
   await screen.findByRole('checkbox', { name: /3장 학습/ })
@@ -123,8 +127,17 @@ test('플래너 날짜별·과목별 보기', async () => {
   expect(screen.getByRole('checkbox', { name: /4장 학습/ })).toBeChecked()
 
   fireEvent.click(screen.getByRole('button', { name: '과목별' }))
+  // 처음엔 시험이 가장 가까운 과목이 골라져 있다
+  expect(screen.getByRole('button', { name: '자료구조' })).toHaveAttribute('aria-pressed', 'true')
   const ds = screen.getByRole('region', { name: '자료구조' })
   expect(within(ds).getByRole('progressbar', { name: '자료구조 진도' })).toHaveAttribute('aria-valuenow', '50')
+  expect(screen.queryByRole('region', { name: '운영체제' })).not.toBeInTheDocument()
+
+  // 다른 과목을 누르면 그 과목 일정만 보인다
+  fireEvent.click(screen.getByRole('button', { name: '운영체제' }))
+  expect(screen.getByRole('button', { name: '운영체제' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('checkbox', { name: /1장 학습/ })).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: /3장 학습/ })).not.toBeInTheDocument()
 })
 
 test('일정이 없으면 만들기로 안내', async () => {

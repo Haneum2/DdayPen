@@ -190,3 +190,24 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* 과목별 보기: 과목 카테고리 (가로로 넘기기) */
+.subject-tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  overflow-x: auto;
+}
+.subject-tabs__tab {
+  flex: none;
+  min-height: var(--touch-min);
+  padding: var(--space-1);
+  border: 2px solid transparent;
+  border-radius: var(--radius-hand-alt);
+  background: none;
+  cursor: pointer;
+}
+.subject-tabs__tab[aria-pressed='true'] {
+  border-color: var(--color-ink); /* 흐리게 하지 않고 테두리로만 구분(가독성) */
+}

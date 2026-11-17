@@ -98,6 +98,7 @@ function Segmented({ label, options, value, onChange }) {
 export function PlannerPage() {
   const { tasks, subjects, error, update } = useTasks()
   const [view, setView] = useState('today')
+  const [subjectId, setSubjectId] = useState(null)
 
   if (!tasks) {
     return (
@@ -143,18 +144,31 @@ export function PlannerPage() {
       </section>
     ))
   } else {
+    // 과목을 카테고리로 고르면 그 과목 일정만 보여 준다(처음엔 시험이 가장 가까운 과목)
     const groups = groupBy(tasks, (t) => t.subjectId)
-    body = (subjects ?? [])
-      .filter((s) => groups.has(s.id))
-      .map((s) => (
-        <section key={s.id} className="planner__subject" aria-label={s.name}>
-          <h2 className="planner__h2">
-            <SubjectTag name={s.name} color={s.color} />
-          </h2>
-          <ProgressBar tasks={groups.get(s.id)} label={`${s.name} 진도`} />
-          {list(groups.get(s.id).filter((t) => t.date), true)}
+    const withTasks = (subjects ?? []).filter((s) => groups.has(s.id))
+    const current = withTasks.find((s) => s.id === subjectId) ?? withTasks[0]
+    body = current && (
+      <>
+        <div className="subject-tabs" role="group" aria-label="과목">
+          {withTasks.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="subject-tabs__tab"
+              aria-pressed={s.id === current.id}
+              onClick={() => setSubjectId(s.id)}
+            >
+              <SubjectTag name={s.name} color={s.color} />
+            </button>
+          ))}
+        </div>
+        <section className="planner__subject" aria-label={current.name}>
+          <ProgressBar tasks={groups.get(current.id)} label={`${current.name} 진도`} />
+          {list(groups.get(current.id).filter((t) => t.date), true)}
         </section>
-      ))
+      </>
+    )
   }
 
   return (
