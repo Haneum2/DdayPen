@@ -36,7 +36,13 @@ public record ScheduleRules(
         /** 빼기 후보 점수의 종류 계수 */
         @DefaultValue("1.0") double learnScore,
         @DefaultValue("0.6") double reviewScore,
-        @DefaultValue("1") int imminentDays) {
+        @DefaultValue("1") int imminentDays,
+        /** R8-1 구간 비율(가용 시간이 있는 날 수 기준). 학습 구간은 나머지 날(기본 55%) */
+        @DefaultValue("0.25") double reviewPhaseRatio,
+        @DefaultValue("0.10") double slackPhaseRatio,
+        @DefaultValue("0.10") double finalPhaseRatio,
+        /** R8-5: 가용일이 이 수 이하이면 구간을 나누지 않는다 */
+        @DefaultValue("3") int shortWindowDays) {
 
     /** 설정 파일 없이 문서 기본값으로 만든다(단위 테스트용). */
     public static ScheduleRules defaults() {

@@ -80,13 +80,9 @@ public final class ScheduleEngine {
         this.r = rules;
     }
 
-    /** 고르게 나누기(1차)로 먼저 짜고, 못 넣은 항목이 생기면 빈 시간을 채우는 2차 배정으로 다시 짠다(R8). */
+    /** 과목마다 남은 날을 학습·복습·여유·총정리 구간으로 나누고, 구간 안에서 고르게 나눈다(R8). */
     public Plan plan(Input in) {
-        Run first = new Run(in, false);
-        if (first.unplacedMinutes() == 0) {
-            return first.result();
-        }
-        return new Run(in, true).result();
+        return new Run(in).result();
     }
 
     // ---------- 계산 ----------
@@ -127,13 +123,21 @@ public final class ScheduleEngine {
     private final class SubjectState {
         final SubjectIn in;
         final List<Unit> units = new ArrayList<>(); // R5 순서: 학습 전부 → 복습 전부
-        Unit fin; // 총정리. 이미 완료·고정됐으면 null
+        Unit fin; // 총정리. 이미 완료·고정됐으면 null. rem이 남으면 배치 못 한 분
         boolean finalMoved;
-        boolean finalUnplaced;
         boolean imminent;
         boolean wholeScope;
-        LocalDate deadline; // 학습·복습 마감일(포함)
         int rank;
+        // R8 구간 (가용 시간이 있는 날만, 앞날부터)
+        boolean shortMode; // R8-5: 짧은 기간이면 학습·복습을 한 구간(learnDays)으로
+        List<LocalDate> window = List.of();
+        List<LocalDate> learnDays = List.of();
+        List<LocalDate> reviewDays = List.of();
+        List<LocalDate> slackDays = List.of();
+        List<LocalDate> finalDays = List.of();
+        Set<LocalDate> learnSel = Set.of(); // R8-4: 실제로 분량을 넣을 날
+        Set<LocalDate> reviewSel = Set.of();
+        LocalDate workEnd; // 학습·복습을 넣을 수 있는 마지막 날. null이면 공부할 날이 없다
 
         SubjectState(SubjectIn in) {
             this.in = in;
@@ -143,28 +147,30 @@ public final class ScheduleEngine {
             return units.stream().mapToInt(u -> u.rem).sum();
         }
 
+        int remaining(TaskKind kind) {
+            return units.stream().filter(u -> u.kind == kind).mapToInt(u -> u.rem).sum();
+        }
+
         int unplaced() {
-            return remaining() + (finalUnplaced ? fin.total : 0);
+            return remaining() + (fin != null && !imminent ? fin.rem : 0);
         }
     }
 
     private final class Run {
         final Input in;
-        final boolean fill;
         final LocalDate today;
         final LocalDate start;
         final LocalDate end;
         final Map<LocalDate, Integer> capacity = new HashMap<>();
         final Map<LocalDate, Integer> kept = new HashMap<>();
         final Map<LocalDate, Integer> free = new HashMap<>();
-        final Map<LocalDate, Integer> avail = new HashMap<>(); // 총정리·고정을 뺀 뒤, 날짜별 몫 계산용
+        final Map<LocalDate, Integer> base = new HashMap<>(); // 고정·완료를 뺀 가용, 구간 나누기용
         final Map<LocalDate, LinkedHashMap<Unit, Integer>> alloc = new HashMap<>();
         final List<SubjectState> subjects = new ArrayList<>(); // 시험이 남은 과목, 시험이 빠른 순
         final List<Warning> warnings = new ArrayList<>();
 
-        Run(Input in, boolean fill) {
+        Run(Input in) {
             this.in = in;
-            this.fill = fill;
             this.today = in.now().toLocalDate();
             boolean includeToday = in.now().getHour() < r.todayCutoffHour(); // R2
             this.start = includeToday ? today : today.plusDays(1);
@@ -185,8 +191,8 @@ public final class ScheduleEngine {
 
             buildCapacity(includeToday);
             subjects.forEach(this::buildUnits);
+            base.putAll(free);
             placeFinals();
-            avail.putAll(free);
             for (LocalDate d = start; d.isBefore(end); d = d.plusDays(1)) {
                 allocateDay(d);
             }
@@ -289,33 +295,103 @@ public final class ScheduleEngine {
             return in.exclude() != null && in.exclude().contains(new TaskKey(subjectId, itemId, kind));
         }
 
-        // R7·R10·R13: 총정리 자리를 먼저 잡는다(시험이 빠른 순)
+        // R7·R8·R10·R13: 과목마다 구간을 나누고 총정리 자리를 먼저 잡는다(시험이 빠른 순)
         void placeFinals() {
             for (SubjectState s : subjects) {
-                long daysLeft = ChronoUnit.DAYS.between(start, s.in.examDate());
-                LocalDate eve = s.in.examDate().minusDays(1);
-                if (daysLeft <= r.imminentDays()) {
+                if (ChronoUnit.DAYS.between(start, s.in.examDate()) <= r.imminentDays()) {
                     placeImminent(s);
                     continue;
                 }
-                s.deadline = eve.minusDays(1);
-                if (s.fin == null) {
-                    continue;
+                splitPhases(s);
+                if (s.fin != null) {
+                    placeFinal(s);
                 }
-                for (LocalDate d = eve; !d.isBefore(start); d = d.minusDays(1)) {
-                    if (free.get(d) >= s.fin.total) {
-                        put(d, s.fin, s.fin.total);
-                        s.finalMoved = !d.equals(eve);
-                        if (s.finalMoved) {
-                            warnings.add(new Warning("EVE_MOVED", s.in.id(), d));
-                            s.deadline = d; // 같은 날 총정리 앞에 학습을 넣을 수 있다
-                        }
+            }
+        }
+
+        /** R8-1: 오늘부터 시험 전날까지 가용 시간이 있는 날을 [학습][복습][여유][총정리] 구간으로 나눈다. */
+        void splitPhases(SubjectState s) {
+            List<LocalDate> w = new ArrayList<>();
+            for (LocalDate d = start; d.isBefore(s.in.examDate()); d = d.plusDays(1)) {
+                if (base.get(d) > 0) {
+                    w.add(d);
+                }
+            }
+            s.window = w;
+            int n = w.size();
+            if (n == 0) {
+                return; // 공부할 날이 없다: 필요 시간 전부가 부족분(R3·R9)
+            }
+            int learn = s.remaining(TaskKind.LEARN);
+            int review = s.remaining(TaskKind.REVIEW);
+            if (n <= r.shortWindowDays()) { // R8-5: 구간·여유일 없이 학습 → 복습, 총정리는 마지막 날
+                s.shortMode = true;
+                s.learnDays = w;
+                s.finalDays = w.subList(n - 1, n);
+                s.learnSel = select(w, learn + review);
+                s.workEnd = w.get(n - 1);
+                return;
+            }
+            int f = Math.max(1, (int) Math.round(n * r.finalPhaseRatio()));
+            int b = (int) Math.floor(n * r.slackPhaseRatio() + EPS);
+            int rv = Math.max(1, (int) Math.round(n * r.reviewPhaseRatio()));
+            while (n - f - b - rv < 1 && b > 0) {
+                b--;
+            }
+            while (n - f - b - rv < 1 && rv > 1) {
+                rv--;
+            }
+            int l = n - f - b - rv;
+            s.learnDays = w.subList(0, l);
+            // 학습을 이미 다 했으면(재조정) 학습 구간 날도 복습이 쓴다
+            s.reviewDays = learn == 0 ? w.subList(0, l + rv) : w.subList(l, l + rv);
+            s.slackDays = w.subList(l + rv, l + rv + b);
+            s.finalDays = w.subList(n - f, n);
+            s.learnSel = select(s.learnDays, learn);
+            s.reviewSel = select(s.reviewDays, review);
+            s.workEnd = w.get(n - 1); // 총정리 구간은 밀린 분량이 있을 때만(마지막 수단)
+        }
+
+        /** R8-4: 하루 몫이 MIN_TASK보다 작아지면 k = 분량 ÷ MIN_TASK 일만 구간 안에 고르게 띄워 고른다. */
+        Set<LocalDate> select(List<LocalDate> days, int total) {
+            Set<LocalDate> sel = new java.util.HashSet<>();
+            int m = days.size();
+            if (m == 0 || total <= 0) {
+                return sel;
+            }
+            int k = Math.max(1, Math.min(m, total / r.minTask()));
+            for (int i = 0; i < k; i++) {
+                sel.add(days.get((int) Math.floor((i + 0.5) * m / k)));
+            }
+            return sel;
+        }
+
+        /** R6·R7: 총정리를 MIN_TASK 이상 조각으로 나눠 총정리 구간의 끝(시험 전날)부터 거꾸로 놓는다. */
+        void placeFinal(SubjectState s) {
+            List<LocalDate> fd = s.finalDays;
+            if (fd.isEmpty()) {
+                return; // fin.rem 그대로 = 부족분
+            }
+            int k = Math.max(1, Math.min(fd.size(), s.fin.total / r.minTask()));
+            List<Integer> parts = evenParts(s.fin.total, k);
+            for (int i = 0; i < k; i++) {
+                int part = parts.get(i);
+                LocalDate want = fd.get(fd.size() - 1 - i);
+                // 그날 자리가 없으면(같은 날 시험 여러 개 등) 그 앞날 가운데 가장 가까운 날
+                for (int x = s.window.indexOf(want); x >= 0; x--) {
+                    LocalDate d = s.window.get(x);
+                    if (free.get(d) >= part) {
+                        put(d, s.fin, part);
                         break;
                     }
                 }
-                if (s.fin.rem > 0) {
-                    s.finalUnplaced = true;
-                }
+            }
+            LocalDate eve = s.in.examDate().minusDays(1);
+            LocalDate last = alloc.entrySet().stream().filter(e -> e.getValue().containsKey(s.fin))
+                    .map(Map.Entry::getKey).max(Comparator.naturalOrder()).orElse(null);
+            s.finalMoved = last != null && !last.equals(eve);
+            if (s.finalMoved) {
+                warnings.add(new Warning("EVE_MOVED", s.in.id(), last));
             }
         }
 
@@ -336,39 +412,60 @@ public final class ScheduleEngine {
                 }
             }
             s.units.forEach(u -> u.rem = 0); // 나머지는 일정으로 만들지 않는다(부족분에도 넣지 않음)
-            s.fin = s.fin != null && s.fin.rem == 0 ? s.fin : null;
+            s.fin = null; // 넣지 못한 총정리도 부족분에 넣지 않는다
         }
 
-        // R8: 날짜별 몫
+        // R8-2·3: 구간 안에서 고르게. 하루에 넘치면 학습·복습 마지막 날이 빠른 과목부터 받고, 못 받은 분은 다음 날 몫에 더해진다
         void allocateDay(LocalDate d) {
             List<SubjectState> order = subjects.stream()
-                    .filter(s -> !s.imminent && !d.isAfter(s.deadline) && s.remaining() > 0)
-                    .sorted(Comparator.comparing((SubjectState s) -> s.deadline)
+                    .filter(s -> !s.imminent && s.workEnd != null && !d.isAfter(s.workEnd) && s.remaining() > 0)
+                    .sorted(Comparator.comparing((SubjectState s) -> s.workEnd)
                             .thenComparing(s -> -s.in.weight().ordinal())
                             .thenComparing(s -> s.rank))
                     .toList();
             int capLeft = free.get(d);
-            int availToday = avail.get(d);
             for (SubjectState s : order) {
-                if (capLeft <= 0 || availToday <= 0) {
+                if (capLeft <= 0) {
                     break;
                 }
-                long sum = 0;
-                for (LocalDate x = d; !x.isAfter(s.deadline); x = x.plusDays(1)) {
-                    sum += avail.get(x);
-                }
-                long share = ceilDiv((long) s.remaining() * availToday, sum * r.slot()) * r.slot();
-                capLeft = cut(s, d, (int) Math.min(share, capLeft), capLeft);
-            }
-            if (fill) {
-                for (SubjectState s : order) {
-                    if (capLeft <= 0) {
-                        break;
-                    }
-                    capLeft = cut(s, d, capLeft, capLeft);
+                int target = target(s, d);
+                if (target > 0) {
+                    capLeft = cut(s, d, Math.min(target, capLeft), capLeft);
                 }
             }
             free.put(d, capLeft);
+        }
+
+        /** 그 과목이 오늘 할 분량 */
+        int target(SubjectState s, LocalDate d) {
+            int learn = s.remaining(TaskKind.LEARN);
+            int review = s.remaining(TaskKind.REVIEW);
+            if (s.shortMode) {
+                return s.learnDays.contains(d) ? even(learn + review, s.learnSel, d) : 0;
+            }
+            if (s.slackDays.contains(d) || s.finalDays.contains(d)) {
+                // 여유일은 밀린 분량만 받는다. 그래도 남으면 마지막 수단으로 총정리 날의 남는 시간(총정리 뒤)에 넣는다
+                return learn + review;
+            }
+            if (s.learnDays.contains(d) && learn > 0) {
+                return even(learn, s.learnSel, d);
+            }
+            if (s.reviewDays.contains(d)) {
+                return learn + (review > 0 ? even(review, s.reviewSel, d) : 0); // 못 끝낸 학습이 먼저
+            }
+            return 0;
+        }
+
+        /** 남은 분량 ÷ 남은 선택일 수(10분 단위 올림). 선택일이 다 지났으면 남은 분량 전부. */
+        int even(int rem, Set<LocalDate> sel, LocalDate d) {
+            long left = sel.stream().filter(x -> !x.isBefore(d)).count();
+            if (left == 0) {
+                return rem;
+            }
+            if (!sel.contains(d)) {
+                return 0;
+            }
+            return (int) (ceilDiv(rem, left * r.slot()) * r.slot());
         }
 
         /** 배정된 분량을 과목 순서대로 항목에 채운다. 남은 그날 시간을 돌려준다. */
@@ -402,10 +499,6 @@ public final class ScheduleEngine {
             if (u.kind == TaskKind.FINAL || u.s.imminent) {
                 free.put(d, free.get(d) - minutes);
             }
-        }
-
-        int unplacedMinutes() {
-            return subjects.stream().mapToInt(SubjectState::unplaced).sum();
         }
 
         // ---------- 결과 만들기 ----------
@@ -449,7 +542,7 @@ public final class ScheduleEngine {
             // 배치하지 못한 항목: 지우지 않고 날짜 없이 남긴다(R9)
             for (SubjectState s : subjects) {
                 List<Unit> left = new ArrayList<>(s.units);
-                if (s.finalUnplaced) {
+                if (s.fin != null) {
                     left.add(s.fin);
                 }
                 for (Unit u : left) {
@@ -463,9 +556,9 @@ public final class ScheduleEngine {
             return new Plan(start, tasks, days, shortage(), warnings);
         }
 
-        /** 하루 안의 순서: 내일 시험 과목의 총정리 → 시험이 가까운 과목부터 → 과목 안에서는 R5 순서 */
+        /** 하루 안의 순서: 총정리 → 시험이 가까운 과목부터 → 과목 안에서는 R5 순서 */
         int dayGroup(Unit u) {
-            return u.kind == TaskKind.FINAL && !u.s.finalMoved ? 0 : 1;
+            return u.kind == TaskKind.FINAL ? 0 : 1;
         }
 
         Reason reason(Unit u, LocalDate d) {
@@ -476,7 +569,10 @@ public final class ScheduleEngine {
             if (u.kind == TaskKind.FINAL) {
                 return u.s.finalMoved
                         ? new Reason("FINAL_MOVED", "D-" + dday + " · 전날 공부 시간이 없어 앞당김")
-                        : new Reason("FINAL", "D-" + dday + " · 시험 전날 총정리");
+                        : new Reason("FINAL", "D-" + dday + " · 시험 전 총정리");
+            }
+            if (u.s.slackDays.contains(d) || (!u.s.shortMode && u.s.finalDays.contains(d))) {
+                return new Reason("CATCH_UP", "D-" + dday + " · 여유일에 밀린 분량");
             }
             String scope = u.s.wholeScope ? "범위 전체" : "중요도 " + importanceLabel(u.importance);
             return new Reason("PACE", "D-" + dday + " · " + scope + " · 학습량 " + studyLabel(u.s.in.studyAmount()));
@@ -530,7 +626,11 @@ public final class ScheduleEngine {
 
     /** MAX_TASK를 넘으면 고르게 나눈다: 150 → 80 + 70 */
     private List<Integer> split(int minutes) {
-        int n = (minutes + r.maxTask() - 1) / r.maxTask();
+        return evenParts(minutes, (minutes + r.maxTask() - 1) / r.maxTask());
+    }
+
+    /** n개로 고르게(SLOT 단위, 앞 조각이 더 크다): 80, 2 → 40 + 40 */
+    private List<Integer> evenParts(int minutes, int n) {
         int slots = minutes / r.slot();
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {

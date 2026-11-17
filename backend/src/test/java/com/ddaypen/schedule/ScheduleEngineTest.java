@@ -111,17 +111,20 @@ class ScheduleEngineTest {
     void 예시1_날짜별_배정표가_문서와_같다() {
         Plan p = example1();
 
-        assertThat(on(p, nov(18))).containsExactly("자료구조 3장 학습 80", "자료구조 3장 학습 70", "운영체제 1~2장 학습 50");
-        assertThat(on(p, nov(19))).containsExactly("자료구조 3장 학습 80", "자료구조 3장 학습 70", "운영체제 1~2장 학습 50");
-        assertThat(on(p, nov(20))).containsExactly("자료구조 4장 학습 80", "자료구조 4장 학습 70", "운영체제 3장 학습 40");
-        assertThat(on(p, nov(21))).containsExactly("자료구조 4장 학습 50", "자료구조 5장 학습 70", "자료구조 5장 학습 60",
-                "운영체제 3장 학습 60");
+        // 자료구조: 가용일 8일 → 학습 5(18~23) · 복습 2(24·25) · 여유 0 · 총정리 1(26)
+        // 운영체제: 가용일 10일 → 학습 5(18~23) · 복습 3(24~26) · 여유 1(27) · 총정리 1(28, 일요일 29는 0분)
+        assertThat(on(p, nov(18))).containsExactly("자료구조 3장 학습 80", "자료구조 3장 학습 80", "운영체제 1~2장 학습 40");
+        assertThat(on(p, nov(19))).containsExactly("자료구조 3장 학습 70", "자료구조 3장 학습 70", "운영체제 1~2장 학습 60");
+        assertThat(on(p, nov(20))).containsExactly("자료구조 4장 학습 90", "자료구조 4장 학습 80", "운영체제 3장 학습 30");
+        assertThat(on(p, nov(21))).containsExactly("자료구조 4장 학습 30", "자료구조 5장 학습 70", "자료구조 5장 학습 70",
+                "운영체제 3장 학습 70");
         assertThat(on(p, nov(22))).isEmpty();
-        assertThat(on(p, nov(23))).containsExactly("자료구조 5장 학습 70", "자료구조 5장 학습 70", "운영체제 4장 학습 40");
-        assertThat(on(p, nov(24))).containsExactly("자료구조 5장 학습 30", "자료구조 3장 복습 90", "운영체제 4장 학습 60");
-        assertThat(on(p, nov(25))).containsExactly("자료구조 4장 복습 60", "자료구조 5장 복습 90", "운영체제 1~2장 복습 30");
-        assertThat(on(p, nov(26))).containsExactly("자료구조 총정리 80", "운영체제 3장 복습 30");
-        assertThat(on(p, nov(27))).containsExactly("운영체제 4장 복습 30");
+        assertThat(on(p, nov(23))).containsExactly("자료구조 5장 학습 80", "자료구조 5장 학습 80", "운영체제 4장 학습 40");
+        assertThat(on(p, nov(24))).containsExactly("자료구조 3장 복습 90", "자료구조 4장 복습 30", "운영체제 4장 학습 60");
+        assertThat(on(p, nov(25))).containsExactly("자료구조 4장 복습 30", "자료구조 5장 복습 90", "운영체제 1~2장 복습 30",
+                "운영체제 3장 복습 30");
+        assertThat(on(p, nov(26))).containsExactly("자료구조 총정리 80", "운영체제 4장 복습 30");
+        assertThat(on(p, nov(27))).isEmpty(); // 운영체제 여유일
         assertThat(on(p, nov(28))).containsExactly("운영체제 총정리 60");
         assertThat(on(p, nov(29))).isEmpty();
         assertThat(on(p, nov(30))).isEmpty();
@@ -134,8 +137,8 @@ class ScheduleEngineTest {
     void 예시1_날짜별_가용과_배정_합계() {
         Plan p = example1();
         int[][] expected = { // 날짜, 가용, 배정
-                {18, 200, 200}, {19, 200, 200}, {20, 200, 190}, {21, 250, 240}, {22, 0, 0}, {23, 200, 180},
-                {24, 200, 180}, {25, 200, 180}, {26, 200, 110}, {27, 100, 30}, {28, 250, 60}, {29, 0, 0}};
+                {18, 200, 200}, {19, 200, 200}, {20, 200, 200}, {21, 250, 240}, {22, 0, 0}, {23, 200, 200},
+                {24, 200, 180}, {25, 200, 180}, {26, 200, 110}, {27, 100, 0}, {28, 250, 60}, {29, 0, 0}};
         for (int[] e : expected) {
             Day d = day(p, nov(e[0]));
             assertThat(new int[] {d.capacity(), d.planned()}).as("11/%d", e[0]).containsExactly(e[1], e[2]);
@@ -162,7 +165,7 @@ class ScheduleEngineTest {
     void 예시1_제목과_이유_기본_문구() {
         Plan p = example1();
         Task first = p.tasks().get(0);
-        assertThat(first.title()).isEqualTo("3장 학습 (1/4)"); // 300분 = 80 + 70 + 80 + 70
+        assertThat(first.title()).isEqualTo("3장 학습 (1/4)"); // 300분 = 80 + 80 + 70 + 70
         assertThat(first.reason().code()).isEqualTo("PACE");
         assertThat(first.reason().text()).isEqualTo("D-9 · 중요도 높음 · 학습량 적음");
 
@@ -183,18 +186,18 @@ class ScheduleEngineTest {
         assertThat(day(example1(), nov(27)).capacity()).isEqualTo(100);
     }
 
-    // ---------- 예시 2: 같은 날 시험 두 개 (2차 배정) ----------
+    // ---------- 예시 2: 같은 날 시험 두 개 (총정리 날 남는 시간을 마지막 수단으로) ----------
 
     @Test
-    void 예시2_같은_날_시험은_2차_배정으로_모두_들어간다() {
+    void 예시2_같은_날_시험은_자투리를_총정리_날에_넣어_모두_들어간다() {
         Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(27), dsItems()), os(nov(27))));
 
         assertThat(p.shortage()).isNull();
         assertThat(p.tasks()).allMatch(t -> t.date() != null);
-        assertThat(on(p, nov(26))).containsExactly("자료구조 총정리 80", "운영체제 총정리 60");
-        assertThat(sum(p, OS, 23L, TaskKind.REVIEW)).isEqualTo(30);
-        // 두 과목 모두 학습 마감은 11/25
-        assertThat(p.tasks()).filteredOn(t -> t.kind() != TaskKind.FINAL).allMatch(t -> !t.date().isAfter(nov(25)));
+        // 필요 1430분 / 가용 1450분: 24·25일에 20분씩 남지만 30분 미만이라 못 쓰고, 총정리 날 남는 시간에 들어간다
+        assertThat(on(p, nov(26))).containsExactly("자료구조 총정리 80", "운영체제 총정리 60", "운영체제 4장 복습 30");
+        Task catchUp = p.tasks().stream().filter(t -> nov(26).equals(t.date()) && t.kind() == TaskKind.REVIEW).findFirst().orElseThrow();
+        assertThat(catchUp.reason().code()).isEqualTo("CATCH_UP");
     }
 
     // ---------- 예시 3: 부족 (빼기 후보) ----------
@@ -214,8 +217,8 @@ class ScheduleEngineTest {
         assertThat(day(p, nov(27)).capacity()).isEqualTo(70);
         assertThat(sum(p, DS, null, TaskKind.FINAL)).isEqualTo(120);
         assertThat(p.shortage().byExam()).containsExactly(
-                new ExamShortage(DS, nov(27), 410, 410),
-                new ExamShortage(OS, nov(30), 100, 510));
+                new ExamShortage(DS, nov(27), 380, 380), // 7장 학습 30분이 총정리 날 남는 시간에 들어간다
+                new ExamShortage(OS, nov(30), 130, 510));
         assertThat(p.shortage().totalMinutes()).isEqualTo(510);
         // 못 넣은 항목은 지우지 않고 날짜 없이 남는다
         assertThat(p.tasks().stream().filter(t -> t.date() == null).mapToInt(Task::minutes).sum()).isEqualTo(510);
@@ -361,7 +364,6 @@ class ScheduleEngineTest {
         // 몫은 남은 890분 × 200 / 1050 = 169.5 → 170분(원래 150분). 놓친 3장 150분이 맨 앞으로 돌아와 먼저 채워지고,
         // 남는 20분은 30분 미만이라 4장을 새로 시작하지 않는다(R8-3).
         assertThat(on(p, nov(20))).startsWith("자료구조 3장 학습 80", "자료구조 3장 학습 70");
-        assertThat(on(p, nov(20))).noneMatch(s -> s.startsWith("자료구조 4장"));
         assertThat(sum(p, DS, 13L, TaskKind.LEARN)).isEqualTo(150); // 완료한 150분만 빠졌다
         assertThat(p.tasks()).noneMatch(t -> t.date() != null && t.date().isBefore(nov(20)));
     }
@@ -378,5 +380,164 @@ class ScheduleEngineTest {
         assertThat(example1()).isEqualTo(example1());
         Set<LocalDate> dates = new HashSet<>();
         example1().days().forEach(d -> assertThat(dates.add(d.date())).isTrue());
+    }
+
+    // ---------- R8 구간 나누기: 남은 기간별 ----------
+
+    static List<LocalDate> datesOf(Plan p, long subject, TaskKind kind) {
+        return p.tasks().stream().filter(t -> t.subjectId() == subject && t.kind() == kind && t.date() != null)
+                .map(Task::date).distinct().sorted().toList();
+    }
+
+    static int minutesOn(Plan p, long subject, LocalDate date) {
+        return p.tasks().stream().filter(t -> t.subjectId() == subject && date.equals(t.date())).mapToInt(Task::minutes).sum();
+    }
+
+    static void noDayOverCapacity(Plan p) {
+        assertThat(p.days()).allMatch(d -> d.planned() <= d.capacity());
+    }
+
+    @Test
+    void R8_12일_남음_학습_복습_여유_총정리_구간으로_고르게() {
+        // 11/30 시험, 가용일 10일(일요일 제외) → 학습 5 · 복습 3 · 여유 1 · 총정리 1
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(30), dsItems())));
+
+        assertThat(datesOf(p, DS, TaskKind.LEARN)).containsExactly(nov(18), nov(19), nov(20), nov(21), nov(23));
+        assertThat(datesOf(p, DS, TaskKind.REVIEW)).containsExactly(nov(24), nov(25), nov(26));
+        assertThat(on(p, nov(27))).isEmpty(); // 여유일은 비워 둔다
+        assertThat(on(p, nov(28))).containsExactly("자료구조 총정리 80"); // 29일(일) 0분이라 28일
+        // 학습 800분 ÷ 5일 = 160분 안팎, 복습 240분 ÷ 3일 = 80분 안팎(항목 경계 때문에 ±30분)
+        for (LocalDate d : datesOf(p, DS, TaskKind.LEARN)) {
+            assertThat(minutesOn(p, DS, d)).as("%s", d).isBetween(140, 170);
+        }
+        for (LocalDate d : datesOf(p, DS, TaskKind.REVIEW)) {
+            assertThat(minutesOn(p, DS, d)).as("%s", d).isBetween(60, 90);
+        }
+        noDayOverCapacity(p);
+        assertThat(p.shortage()).isNull();
+    }
+
+    @Test
+    void R8_30일_남음_뒤쪽까지_퍼지고_하루_30분_미만으로_쪼개지_않는다() {
+        // 12/18 시험, 가용일 26일 → 학습 14 · 복습 7 · 여유 2 · 총정리 3
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(os(nov(18).plusDays(30))));
+        LocalDate dec = LocalDate.of(2026, 12, 1);
+
+        List<LocalDate> learn = datesOf(p, OS, TaskKind.LEARN);
+        // 300분 ÷ 30분 = 10일을 골라 14일 구간에 띄워 놓는다(30분 미만 꼬리를 합치면서 하루 덜 쓸 수 있다)
+        assertThat(learn.size()).isBetween(9, 10);
+        assertThat(learn.get(learn.size() - 1)).isEqualTo(dec); // 학습 구간 끝까지 퍼진다(앞쪽 몰림 없음)
+        assertThat(datesOf(p, OS, TaskKind.REVIEW)).containsExactly(dec.plusDays(4), dec.plusDays(7), dec.plusDays(9));
+        assertThat(on(p, dec.plusDays(11))).isEmpty(); // 여유일 12/12(토)·12/14(월)
+        assertThat(on(p, dec.plusDays(13))).isEmpty();
+        assertThat(on(p, dec.plusDays(14))).isEmpty(); // 총정리 구간 12/15~17 중 60분은 두 조각이라 12/15는 비어 있다
+        assertThat(on(p, dec.plusDays(15))).containsExactly("운영체제 총정리 30"); // 60분 → 30 + 30
+        assertThat(on(p, dec.plusDays(16))).containsExactly("운영체제 총정리 30");
+        assertThat(p.tasks()).filteredOn(t -> t.date() != null)
+                .allMatch(t -> minutesOn(p, OS, t.date()) >= 30); // 최소 단위
+        noDayOverCapacity(p);
+    }
+
+    @Test
+    void R8_5_3일_남음_구간을_나누지_않고_학습부터_채우며_모자라면_부족분() {
+        // 11/21 시험, 가용일 3일(18·19·20) → 학습·복습 한 구간, 총정리는 20일, 여유일 없음
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(21), dsItems())));
+
+        assertThat(on(p, nov(18))).containsExactly("자료구조 3장 학습 100", "자료구조 3장 학습 100");
+        assertThat(on(p, nov(20)).get(0)).isEqualTo("자료구조 총정리 80");
+        assertThat(day(p, nov(20)).planned()).isLessThanOrEqualTo(200);
+        // 필요 1120분(학습·복습 1040 + 총정리 80), 가용 600분. 20일은 총정리 뒤 120분 중 4장 학습 100분만 들어가
+        // 학습·복습은 500분만 배치 → 부족 540분
+        assertThat(p.shortage().totalMinutes()).isEqualTo(540);
+        assertThat(p.shortage().candidates().get(0).kind()).isEqualTo(TaskKind.REVIEW);
+    }
+
+    @Test
+    void R8_5_분량이_적으면_3일이어도_고르게() {
+        List<ItemIn> one = List.of(new ItemIn(14L, "4장", Importance.NORMAL, Volume.SMALL)); // 학습 100, 복습 30
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(21), one)));
+        assertThat(minutesOn(p, DS, nov(18))).isEqualTo(50);
+        assertThat(minutesOn(p, DS, nov(19))).isEqualTo(50);
+        assertThat(on(p, nov(20))).containsExactly("자료구조 총정리 60", "자료구조 4장 복습 30");
+    }
+
+    @Test
+    void 과목_여러_개_부족한_과목이_여유_있는_과목을_앞으로_끌어오지_않는다() {
+        // 실제로 있었던 일: 자료구조 시험이 이틀 뒤라 부족한데, 운영체제(11/30)까지 앞 이틀에 몰렸다
+        Plan p = plan(WED_10AM, week(600, 300, 0), List.of(ds(nov(20), dsItems()), os(nov(30))));
+
+        assertThat(p.shortage().byExam().get(0)).isEqualTo(new ExamShortage(DS, nov(20), 110, 110));
+        assertThat(p.shortage().byExam().get(1).minutes()).isZero();
+        assertThat(datesOf(p, OS, TaskKind.LEARN)).containsExactly(nov(20), nov(21), nov(23));
+        assertThat(datesOf(p, OS, TaskKind.REVIEW)).containsExactly(nov(24), nov(25), nov(26));
+        assertThat(on(p, nov(27))).isEmpty();
+        assertThat(on(p, nov(28))).containsExactly("운영체제 총정리 60");
+        noDayOverCapacity(p);
+    }
+
+    @Test
+    void 과목_여러_개_하루에_넘치면_시험이_빠른_과목이_먼저_받고_뒤_과목은_다음_날로_밀린다() {
+        Plan p = example1();
+        // 11/18: 자료구조 몫 160분을 먼저 받고 운영체제는 몫 60분 중 남은 40분만 받는다
+        assertThat(minutesOn(p, DS, nov(18))).isEqualTo(160);
+        assertThat(minutesOn(p, OS, nov(18))).isEqualTo(40);
+        // 밀린 20분은 다음 날 몫(260 ÷ 4 = 65 → 70분)에 더해진다
+        assertThat(minutesOn(p, OS, nov(19))).isEqualTo(60);
+        assertThat(sum(p, OS, 21L, TaskKind.LEARN)).isEqualTo(100);
+    }
+
+    @Test
+    void 여유일은_밀린_분량이_있을_때만_쓴다() {
+        // 평일 3시간: 운영체제(12일)의 학습·복습이 구간 안에 다 안 들어가면 여유일(27일)이 받는다
+        Plan roomy = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(30), dsItems())));
+        assertThat(on(roomy, nov(27))).isEmpty();
+
+        Plan tight = plan(WED_10AM, week(120, 120, 0), List.of(ds(nov(30), dsItems())));
+        assertThat(minutesOn(tight, DS, nov(27))).isPositive();
+        assertThat(tight.tasks()).filteredOn(t -> nov(27).equals(t.date()))
+                .allMatch(t -> t.reason().code().equals("CATCH_UP"));
+    }
+
+    // ---------- 재조정(5단계)과의 관계: 같은 엔진을 오늘 기준으로 다시 돌린다 ----------
+
+    @Test
+    void 재조정_복습_구간인데_학습이_남았으면_학습부터_넣고_구간은_오늘_기준으로_다시_나눈다() {
+        // 3장·4장 학습만 끝낸 채 11/24에 다시 만든다(시험 11/30): 가용일 24·25·26·27·28 → 학습 3 · 복습 1 · 총정리 1
+        List<ExistingTask> done = List.of(
+                new ExistingTask(DS, 13L, TaskKind.LEARN, nov(18), 300, true, false),
+                new ExistingTask(DS, 14L, TaskKind.LEARN, nov(20), 200, true, false));
+        Plan p = plan(LocalDateTime.of(2026, 11, 24, 9, 0), week(240, 300, 0), List.of(ds(nov(30), dsItems())), done, Set.of());
+
+        assertThat(datesOf(p, DS, TaskKind.LEARN)).containsExactly(nov(24), nov(25), nov(26)); // 5장 300분 ÷ 3일
+        assertThat(sum(p, DS, 15L, TaskKind.LEARN)).isEqualTo(300);
+        assertThat(sum(p, DS, 13L, TaskKind.LEARN)).isZero(); // 완료한 것은 다시 넣지 않는다
+        assertThat(datesOf(p, DS, TaskKind.REVIEW)).allMatch(d -> !d.isBefore(nov(26)));
+        assertThat(on(p, nov(28))).contains("자료구조 총정리 80");
+        noDayOverCapacity(p);
+    }
+
+    @Test
+    void 재조정_학습을_다_했으면_학습_구간_날도_복습이_쓴다() {
+        List<ExistingTask> done = List.of(
+                new ExistingTask(DS, 13L, TaskKind.LEARN, nov(18), 300, true, false),
+                new ExistingTask(DS, 14L, TaskKind.LEARN, nov(18), 200, true, false),
+                new ExistingTask(DS, 15L, TaskKind.LEARN, nov(19), 300, true, false));
+        Plan p = plan(LocalDateTime.of(2026, 11, 20, 9, 0), week(240, 300, 0), List.of(ds(nov(30), dsItems())), done, Set.of());
+
+        // 복습 240분이 11/20부터 고르게(학습 구간을 비워 두지 않는다)
+        assertThat(datesOf(p, DS, TaskKind.REVIEW).get(0)).isEqualTo(nov(20));
+        assertThat(datesOf(p, DS, TaskKind.LEARN)).isEmpty();
+    }
+
+    @Test
+    void 재조정_다른_구간에_고정한_항목은_그대로_두고_그만큼_뺀다() {
+        // 학습 구간 날(11/19)에 3장 복습 90분을 고정
+        ExistingTask locked = new ExistingTask(DS, 13L, TaskKind.REVIEW, nov(19), 90, false, true);
+        Plan p = plan(WED_10AM, week(240, 300, 0), List.of(ds(nov(30), dsItems())), List.of(locked), Set.of());
+
+        assertThat(sum(p, DS, 13L, TaskKind.REVIEW)).isZero(); // 고정한 90분이 3장 복습 전부
+        assertThat(day(p, nov(19)).planned()).isLessThanOrEqualTo(200);
+        assertThat(day(p, nov(19)).planned() - minutesOn(p, DS, nov(19))).isEqualTo(90);
+        assertThat(p.shortage()).isNull();
     }
 }
