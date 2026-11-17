@@ -1,6 +1,7 @@
 package com.ddaypen.auth;
 
 import com.ddaypen.user.User;
+import com.ddaypen.user.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -64,10 +65,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final SecurityContextRepository securityContextRepository;
+    private final UserRepository users;
 
-    public AuthController(AuthService authService, SecurityContextRepository securityContextRepository) {
+    public AuthController(AuthService authService, SecurityContextRepository securityContextRepository,
+            UserRepository users) {
         this.authService = authService;
         this.securityContextRepository = securityContextRepository;
+        this.users = users;
     }
 
     /** SPA가 처음 한 번 불러 XSRF-TOKEN 쿠키를 받는다. */
@@ -114,9 +118,16 @@ public class AuthController {
         return UserResponse.of(user);
     }
 
+    record MeResponse(Long id, String loginId, String nickname) {
+    }
+
+    /** 닉네임은 바뀔 수 있어 세션 값이 아니라 DB에서 읽는다. nickname은 없으면 아이디. */
     @GetMapping("/me")
-    public AuthUser me(@AuthenticationPrincipal AuthUser user) {
-        return user;
+    public MeResponse me(@AuthenticationPrincipal AuthUser user) {
+        // 다른 기기에서 계정을 지웠는데 이 세션이 남아 있는 경우
+        User u = users.findById(user.id()).orElseThrow(() -> new com.ddaypen.common.ApiException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "NO_ACCOUNT", "로그인이 필요해요."));
+        return new MeResponse(u.getId(), u.getLoginId(), u.getDisplayName());
     }
 
     @PostMapping("/password-reset/request")

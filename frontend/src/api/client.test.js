@@ -57,3 +57,9 @@ test('JSON이 아닌 응답(프록시 오류 등)은 텍스트로 받는다', as
   expect(err.status).toBe(502)
   expect(err.data).toBe('Bad Gateway')
 })
+
+test('본문이 없는 응답(204)은 null', async () => {
+  document.cookie = 'XSRF-TOKEN=t'
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204, headers: { 'Content-Type': 'application/json' } })))
+  await expect(api('/account', { method: 'DELETE', body: { password: 'x' } })).resolves.toBeNull()
+})

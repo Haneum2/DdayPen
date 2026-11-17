@@ -118,9 +118,17 @@ class AuthFlowTest {
         signup("student4", PASSWORD, "S3@example.com")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
-        signup("student5", "onlyletters", "s5@example.com")
+        signup("student5", "seven77", "s5@example.com") // 7자
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.field").value("password"));
+        signup("student6", "한글비밀번호입니다", "s6@example.com") // 한글
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("password"));
+        signup("student7", "has space", "s7@example.com") // 공백
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("password"));
+        signup("student8", "onlyletters", "s8@example.com").andExpect(status().isCreated()); // 영문만 8자 이상 OK
+        signup("student9", "12345678", "s9@example.com").andExpect(status().isCreated()); // 숫자만 8자 OK
     }
 
     @Test

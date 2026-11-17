@@ -6,6 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#fdfbf4" />
     <title>디데이펜</title>
+    <!-- 저장된 화면 모드를 첫 화면 전에 적용 (components/theme.js와 같은 키) -->
+    <script>
+      try {
+        var t = localStorage.getItem('ddaypen.theme')
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
     <!-- Gaegu (SIL OFL 1.1). Google Fonts가 한글을 unicode-range 조각으로 나눠 필요한 조각만 받는다. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

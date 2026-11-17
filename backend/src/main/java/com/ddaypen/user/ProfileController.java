@@ -20,15 +20,15 @@ public class ProfileController {
 
     private static final String MINUTES_RULE = "공부 가능 시간은 하루 0~24시간 사이로 입력해 주세요.";
 
-    /** 요일별 공부 가능 시간(분). 응답에선 아직 설정 안 한 요일이 null. */
+    /** 요일별 공부 가능 시간(분). null = 아직 설정 안 함(일정 계산에선 0으로 본다). */
     public record StudyMinutes(
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer mon,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer tue,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer wed,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer thu,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer fri,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer sat,
-            @NotNull(message = MINUTES_RULE) @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer sun) {
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer mon,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer tue,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer wed,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer thu,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer fri,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer sat,
+            @Min(value = 0, message = MINUTES_RULE) @Max(value = 1440, message = MINUTES_RULE) Integer sun) {
     }
 
     public record Profile(@NotNull(message = "학습자 유형을 골라 주세요.") LearnerType learnerType,

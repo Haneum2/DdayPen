@@ -165,6 +165,9 @@ export function SignupPage() {
       <p className="auth__links">
         이미 계정이 있나요? <Link to="/login">로그인</Link>
       </p>
+      <p className="auth__links">
+        <Link to="/help/privacy">개인정보 처리방침</Link>
+      </p>
     </AuthLayout>
   )
 }

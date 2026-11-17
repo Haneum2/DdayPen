@@ -17,28 +17,48 @@ import './components.css'
 const ITEM_HEIGHT = 44 // 터치 최소 크기, CSS --wheel-item과 같아야 한다
 const SETTLE_MS = 120 // 스크롤이 멈췄다고 볼 시간 (scrollend는 Safari 지원이 늦어 직접 감지)
 
-/** 내장 <dialog>로 만든 바텀시트: 포커스 가두기·Esc 닫기는 브라우저가 해 준다. */
-export function BottomSheet({ open, title, onClose, onConfirm, children, extraAction }) {
+/** 내장 <dialog>를 open 상태에 맞춰 열고 닫는다. 포커스 가두기·Esc 닫기는 브라우저가 해 준다. */
+function useModal(open, onClose) {
   const ref = useRef(null)
-  const titleId = useId()
-
   useEffect(() => {
     const dialog = ref.current
     if (open && !dialog.open) dialog.showModal()
     if (!open && dialog.open) dialog.close()
   }, [open])
+  const handlers = {
+    onCancel: (e) => {
+      e.preventDefault() // Esc: 상태로만 닫는다
+      onClose()
+    },
+    onClick: (e) => e.target === ref.current && onClose(), // 바깥(배경) 탭
+  }
+  return [ref, handlers]
+}
+
+/** 화면 가운데 팝업 (선택 팝업, 확인창). actions에 버튼들을 넘긴다. */
+export function Dialog({ open, title, onClose, children, actions }) {
+  const [ref, handlers] = useModal(open, onClose)
+  const titleId = useId()
+  return (
+    <dialog ref={ref} className="dp-dialog" aria-labelledby={titleId} {...handlers}>
+      <div className="dp-dialog__body">
+        <h2 id={titleId} className="dp-sheet__title">
+          {title}
+        </h2>
+        {children}
+        <div className="dp-sheet__actions">{actions}</div>
+      </div>
+    </dialog>
+  )
+}
+
+/** 아래에서 올라오는 시트 (날짜·시간 휠) */
+export function BottomSheet({ open, title, onClose, onConfirm, children, extraAction }) {
+  const [ref, handlers] = useModal(open, onClose)
+  const titleId = useId()
 
   return (
-    <dialog
-      ref={ref}
-      className="dp-sheet"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault() // Esc: 상태로만 닫는다
-        onClose()
-      }}
-      onClick={(e) => e.target === ref.current && onClose()} // 바깥(배경) 탭
-    >
+    <dialog ref={ref} className="dp-sheet" aria-labelledby={titleId} {...handlers}>
       <div className="dp-sheet__body">
         <div className="dp-sheet__handle" aria-hidden="true" />
         <h2 id={titleId} className="dp-sheet__title">

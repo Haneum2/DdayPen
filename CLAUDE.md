@@ -49,7 +49,7 @@ docs/       PRD 등 문서
 
 ## 보안 규칙
 
-- 비밀번호는 **해시로만** 저장한다. 원문 저장 금지.
+- 비밀번호는 **해시로만** 저장한다. 원문 저장 금지. 규칙은 8~64자, 공백·한글 불가(ASCII 출력 문자, BCrypt 72바이트 한도).
 - 사용자 AI API 키는 **암호화해 저장**하고, 화면에는 끝 몇 자리만 보여 주며, 로그에 남기지 않는다.
 - 비밀 값(DB 비밀번호, 서비스 AI 키, 암호화 키, 메일 계정 등)은 **환경 변수로만** 다루고 저장소에 커밋하지 않는다. `.env` 류 파일은 커밋 금지.
 - 메모 원문은 로그에 남기지 않고, AI에는 필요한 내용만 보낸다.
@@ -109,9 +109,12 @@ docs/       PRD 등 문서
 ## 프론트 디자인 구조
 
 - 디자인 토큰: `frontend/src/styles/tokens.css` (색·글꼴·간격). 새 색·간격은 여기에 추가하고 컴포넌트에서 값을 직접 쓰지 않는다.
-- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 날짜·시간 입력은 `components/pickers.jsx`(BottomSheet, WheelPicker, DateField, TimeField), 계산은 `components/datetime.js`·`components/dday.js`.
+- 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline, 비밀번호면 보기 버튼), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 팝업·날짜·시간 입력은 `components/pickers.jsx`(Dialog 가운데 팝업, BottomSheet, WheelPicker, DateField, TimeField), 계산은 `components/datetime.js`·`components/dday.js`.
+- 색은 토큰만 쓴다(`--color-surface`·`--color-shadow` 포함). 라이트·다크 두 세트가 `tokens.css`에 있고, 화면 모드는 `components/theme.js`(라이트·다크·기기 설정 따름, 기기 저장)로 바꾼다.
+- 확인·선택 팝업은 `Dialog`(가운데), 날짜·시간은 `BottomSheet`(아래)를 쓴다. 브라우저 기본 `alert`/`confirm`은 쓰지 않는다.
 - 앱 시작: `layout/Launch.jsx`가 스플래시(로고, 매번 약 1.3초)를 보여 주는 동안 로그인 상태를 확인하고, 처음 온 비로그인 사용자는 온보딩(`/welcome`, 4장)으로 보낸다. 로그인 상태는 `layout/session.js`의 `useSession()`으로 읽는다.
 - 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
 - 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
+- 설정 화면은 박스 4개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`

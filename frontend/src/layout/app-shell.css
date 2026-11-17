@@ -56,7 +56,7 @@
   padding: 0 var(--space-1) env(safe-area-inset-bottom);
   background: var(--color-paper);
   border-top: var(--border-ink);
-  box-shadow: 0 -3px 0 rgba(43, 42, 51, 0.06);
+  box-shadow: 0 -3px 0 var(--color-shadow);
 }
 .shell__tab {
   flex: 1;

@@ -4,7 +4,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { formatDateLabel, formatTimeLabel, weekdayOf } from '../../components/datetime.js'
 import { daysUntil, formatDday, todayString } from '../../components/dday.js'
-import { DdayStamp, SubjectTag } from '../../components/ui.jsx'
+import { DdayStamp, Mark, SubjectTag } from '../../components/ui.jsx'
 import './home.css'
 
 const SUBJECT_PREVIEW = 4
@@ -50,7 +50,9 @@ export default function HomePage() {
 
   return (
     <main className="dp-page home">
-      <p className="home__hello">{me.loginId}님, 오늘도 한 칸 채워 볼까요?</p>
+      <p className="home__hello">
+        <Mark>{me.nickname ?? me.loginId}</Mark>님, 오늘도 한 칸 채워 볼까요?
+      </p>
 
       {/* 가장 가까운 시험 */}
       {subjects === null ? (

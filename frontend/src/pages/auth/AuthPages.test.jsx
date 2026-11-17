@@ -28,7 +28,10 @@ test('아이디·비밀번호 규칙은 서버와 같다', () => {
   expect(validateLoginId('1student')).not.toBeNull()
   expect(validateLoginId('abc')).not.toBeNull()
   expect(validatePassword('secret1234')).toBeNull()
-  expect(validatePassword('onlyletters')).not.toBeNull()
+  expect(validatePassword('onlyletters')).toBeNull() // 8자 이상이면 조합 조건 없음
+  expect(validatePassword('12345678')).toBeNull()
+  expect(validatePassword('seven77')).not.toBeNull() // 7자
+  expect(validatePassword('has space1')).not.toBeNull()
   expect(validatePassword('한글비밀번호1234')).not.toBeNull()
 })
 

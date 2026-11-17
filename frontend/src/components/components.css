@@ -49,6 +49,31 @@ a.dp-btn {
   font-size: var(--text-hand-md);
   font-weight: 700;
 }
+.dp-field__control {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.dp-field__input.dp-field__input--with-toggle {
+  padding-right: calc(var(--touch-min) + var(--space-1));
+}
+/* 비밀번호 칸 오른쪽 끝 보기/가리기 */
+.dp-field__toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border: none;
+  background: none;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.dp-field__toggle[aria-pressed='true'] {
+  color: var(--color-ink);
+}
 .dp-field__input {
   min-height: var(--touch-min);
   padding: var(--space-2) var(--space-1);
@@ -154,7 +179,7 @@ a.dp-btn {
   background: var(--tag-color, var(--subject-1));
   border-radius: var(--radius-hand-alt);
   transform: rotate(-1.5deg); /* 살짝 비뚤게 붙인 스티커 */
-  box-shadow: 1px 2px 0 rgba(43, 42, 51, 0.15);
+  box-shadow: 1px 2px 0 var(--color-shadow);
 }
 
 /* ---------- Mark (형광펜·밑줄·동그라미) ---------- */
@@ -313,7 +338,7 @@ textarea.dp-field__input {
   color: var(--color-ink);
 }
 .dp-sheet::backdrop {
-  background: rgba(43, 42, 51, 0.35);
+  background: rgba(20, 19, 24, 0.45);
 }
 .dp-sheet[open] {
   animation: dp-sheet-up 0.22s ease-out;
@@ -413,4 +438,33 @@ textarea.dp-field__input {
   opacity: 0.7;
   border-radius: 10px 4px 12px 6px;
   pointer-events: none;
+}
+
+/* ---------- Dialog (가운데 팝업) ---------- */
+.dp-dialog {
+  width: calc(100% - var(--space-6));
+  max-width: 380px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+}
+.dp-dialog::backdrop {
+  background: rgba(20, 19, 24, 0.45);
+}
+.dp-dialog[open] {
+  animation: dp-dialog-in 0.18s ease-out;
+}
+@keyframes dp-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.dp-dialog__body {
+  padding: var(--space-4) var(--space-4) var(--space-4);
+  background: var(--color-paper);
+  border: var(--border-ink);
+  border-radius: var(--radius-hand);
+  box-shadow: 3px 4px 0 var(--color-shadow);
 }

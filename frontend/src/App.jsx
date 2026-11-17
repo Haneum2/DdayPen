@@ -9,6 +9,7 @@ import {
   SignupSentPage,
   VerifyEmailPage,
 } from './pages/auth/AuthPages.jsx'
+import { GuidePage, PrivacyPage } from './pages/help/HelpPages.jsx'
 import HomePage from './pages/home/HomePage.jsx'
 import OnboardingPage from './pages/onboarding/OnboardingPage.jsx'
 import SettingsPage from './pages/settings/SettingsPage.jsx'
@@ -38,6 +39,8 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/password-reset" element={<PasswordResetRequestPage />} />
         <Route path="/password-reset/confirm" element={<PasswordResetConfirmPage />} />
+        <Route path="/help/guide" element={<GuidePage />} />
+        <Route path="/help/privacy" element={<PrivacyPage />} />
         <Route path="/style" element={<StylePage />} />
       </Routes>
     </Launch>

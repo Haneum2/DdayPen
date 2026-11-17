@@ -12,7 +12,7 @@ const SPLASH_MS = import.meta.env.MODE === 'test' ? 0 : 1300 // 글자 4개가 �
 const FONT_WAIT_MS = 1500
 
 // 메일 링크로 들어오는 화면은 온보딩으로 가로채지 않는다
-const NO_ONBOARDING = ['/welcome', '/verify-email', '/password-reset', '/signup', '/login', '/style']
+const NO_ONBOARDING = ['/welcome', '/verify-email', '/password-reset', '/signup', '/login', '/help', '/style']
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 

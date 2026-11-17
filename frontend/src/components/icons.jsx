@@ -61,6 +61,21 @@ export const MemoIcon = (p) => (
   </Icon>
 )
 
+export const EyeIcon = (p) => (
+  <Icon {...p}>
+    <path d="M2.6 12.2C4.7 8.3 8 6.2 12 6.2s7.3 2.1 9.4 6c-2.1 3.8-5.4 5.8-9.4 5.8s-7.3-2-9.4-5.8z" />
+    <circle cx="12" cy="12.1" r="2.9" />
+  </Icon>
+)
+
+export const EyeOffIcon = (p) => (
+  <Icon {...p}>
+    <path d="M2.6 12.2C4.7 8.3 8 6.2 12 6.2s7.3 2.1 9.4 6c-2.1 3.8-5.4 5.8-9.4 5.8s-7.3-2-9.4-5.8z" />
+    <circle cx="12" cy="12.1" r="2.9" />
+    <path d="M4 3.8 20.2 20.3" strokeWidth="2.2" />
+  </Icon>
+)
+
 export const GearIcon = (p) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="6.3" />

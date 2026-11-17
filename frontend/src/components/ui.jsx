@@ -1,14 +1,17 @@
 // 핸드레터링 공통 컴포넌트 (PRD 섹션 7). 스타일은 components.css.
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { formatDday } from './dday.js'
+import { EyeIcon, EyeOffIcon } from './icons.jsx'
 import './components.css'
 
 export function Button({ variant = 'primary', type = 'button', className = '', ...props }) {
   return <button type={type} className={`dp-btn dp-btn--${variant} ${className}`} {...props} />
 }
 
-// multiline이면 textarea로 그린다.
-export function TextInput({ label, hint, error, id, multiline = false, ...props }) {
+// multiline이면 textarea로 그린다. type="password"면 오른쪽 끝에 보기/가리기 버튼(처음엔 가림).
+export function TextInput({ label, hint, error, id, multiline = false, type, ...props }) {
+  const [revealed, setRevealed] = useState(false)
+  const isPassword = type === 'password'
   const autoId = useId()
   const inputId = id ?? autoId
   const hintId = `${inputId}-hint`
@@ -19,13 +22,28 @@ export function TextInput({ label, hint, error, id, multiline = false, ...props 
       <label className="dp-field__label" htmlFor={inputId}>
         {label}
       </label>
-      <Field
-        id={inputId}
-        className="dp-field__input"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={message ? hintId : undefined}
-        {...props}
-      />
+      <div className="dp-field__control">
+        <Field
+          id={inputId}
+          className={`dp-field__input ${isPassword ? 'dp-field__input--with-toggle' : ''}`}
+          type={isPassword && revealed ? 'text' : type}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={message ? hintId : undefined}
+          {...props}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            className="dp-field__toggle"
+            aria-label="비밀번호 보기"
+            aria-pressed={revealed}
+            aria-controls={inputId}
+            onClick={() => setRevealed(!revealed)}
+          >
+            {revealed ? <EyeIcon /> : <EyeOffIcon />}
+          </button>
+        )}
+      </div>
       {message && (
         <span id={hintId} className={`dp-field__hint ${error ? 'dp-field__hint--error' : ''}`}>
           {message}

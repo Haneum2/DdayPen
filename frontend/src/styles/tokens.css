@@ -9,6 +9,8 @@
   --color-pen-red: #d9483b;     /* 도장·오류·취소선 */
   --color-pen-blue: #2f5fb3;    /* 링크·포커스 */
   --color-highlight: #fff176;   /* 기본 형광펜 */
+  --color-surface: rgba(255, 255, 255, 0.7); /* 종이 위 카드 */
+  --color-shadow: rgba(43, 42, 51, 0.15);
 
   /* 과목 색 (형광펜·스티커 톤). 색만으로 구분하지 않고 과목명을 함께 쓴다. */
   --subject-1: #ffb3c6;
@@ -44,4 +46,48 @@
 
   --touch-min: 44px;
   --line-gap: 32px; /* 줄 노트 간격 */
+  color-scheme: light;
+}
+
+/* ---------- 다크: 어두운 종이에 밝은 잉크 ----------
+   설정에서 "다크"를 고르면 <html data-theme="dark">, "기기 설정 따름"이면 data-theme 없이 기기 설정을 따른다. */
+:root[data-theme='dark'] {
+  --color-paper: #1f1e24;
+  --color-paper-line: rgba(160, 180, 220, 0.08);
+  --color-ink: #ece8df;
+  --color-ink-soft: #b4b0a7;
+  --color-ink-faint: #6f6c76;
+  --color-pen-red: #ff7d6e;
+  --color-pen-blue: #8fb5ff;
+  --color-highlight: #6e6320;   /* 밝은 글자가 위에 올라가므로 어두운 형광펜 */
+  --color-surface: rgba(255, 255, 255, 0.05);
+  --color-shadow: rgba(0, 0, 0, 0.35);
+  --subject-1: #84425a;
+  --subject-2: #87582a;
+  --subject-3: #776d24;
+  --subject-4: #3e6a36;
+  --subject-5: #315b86;
+  --subject-6: #5c4788;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --color-paper: #1f1e24;
+    --color-paper-line: rgba(160, 180, 220, 0.08);
+    --color-ink: #ece8df;
+    --color-ink-soft: #b4b0a7;
+    --color-ink-faint: #6f6c76;
+    --color-pen-red: #ff7d6e;
+    --color-pen-blue: #8fb5ff;
+    --color-highlight: #6e6320;
+    --color-surface: rgba(255, 255, 255, 0.05);
+    --color-shadow: rgba(0, 0, 0, 0.35);
+    --subject-1: #84425a;
+    --subject-2: #87582a;
+    --subject-3: #776d24;
+    --subject-4: #3e6a36;
+    --subject-5: #315b86;
+    --subject-6: #5c4788;
+    color-scheme: dark;
+  }
 }

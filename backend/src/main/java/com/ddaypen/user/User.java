@@ -35,6 +35,10 @@ public class User {
     @Column(nullable = false, length = 100)
     private String passwordHash;
 
+    /** 화면에 부르는 이름(1~12자). null이면 아이디를 쓴다. */
+    @Column(length = 12)
+    private String nickname;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private LearnerType learnerType = LearnerType.UNIVERSITY;
@@ -102,6 +106,15 @@ public class User {
     public ProfileController.StudyMinutes getStudyMinutes() {
         return new ProfileController.StudyMinutes(studyMinutesMon, studyMinutesTue, studyMinutesWed,
                 studyMinutesThu, studyMinutesFri, studyMinutesSat, studyMinutesSun);
+    }
+
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    /** 닉네임이 있으면 닉네임, 없으면 아이디 */
+    public String getDisplayName() {
+        return nickname != null ? nickname : loginId;
     }
 
     public void changePassword(String newPasswordHash) {

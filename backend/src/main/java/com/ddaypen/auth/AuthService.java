@@ -25,9 +25,9 @@ public class AuthService {
 
     static final String LOGIN_ID_PATTERN = "^[a-z][a-z0-9]{3,19}$";
     static final String LOGIN_ID_RULE = "아이디는 영문 소문자로 시작하고 영문 소문자·숫자만 써서 4~20자로 만들어 주세요.";
-    // ASCII 출력 문자만 허용: BCrypt는 72바이트까지만 쓰므로 64자 상한이 그대로 유효하다.
-    static final String PASSWORD_PATTERN = "^(?=.*[A-Za-z])(?=.*\\d)[\\x21-\\x7E]{8,64}$";
-    static final String PASSWORD_RULE = "비밀번호는 영문과 숫자를 모두 넣어 8~64자로 만들어 주세요. (공백·한글 불가)";
+    // 8~64자, 공백·한글 없이 ASCII 출력 문자만(한영 자판 혼동 방지). BCrypt는 72바이트까지만 쓰므로 64자 상한이 그대로 유효하다.
+    static final String PASSWORD_PATTERN = "^[\\x21-\\x7E]{8,64}$";
+    static final String PASSWORD_RULE = "비밀번호는 8~64자로 만들어 주세요. (공백·한글 불가)";
 
     /** 같은 사용자에게 메일을 다시 보내기까지 기다리는 시간 */
     static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);

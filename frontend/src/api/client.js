@@ -32,7 +32,8 @@ export async function api(path, { body, headers, method = 'GET', ...options } = 
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const isJson = res.headers.get('content-type')?.includes('application/json')
-  const data = isJson ? await res.json() : await res.text()
+  const text = await res.text() // 204처럼 본문이 없는 응답도 있다
+  const data = !text ? null : isJson ? JSON.parse(text) : text
   if (!res.ok) throw new ApiError(res.status, data)
   return data
 }

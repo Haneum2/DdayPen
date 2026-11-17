@@ -1,6 +1,12 @@
 .home__hello {
+  /* 첫 화면에서 또렷하게: 손글씨 굵게, 크게, 진한 잉크 */
   margin: 0 0 var(--space-4);
-  color: var(--color-ink-soft);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-lg);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-ink);
+  word-break: keep-all;
 }
 
 /* 가장 가까운 시험 */
@@ -12,10 +18,10 @@
   margin-bottom: var(--space-4);
   color: inherit;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.75);
+  background: var(--color-surface);
   border: var(--border-ink);
   border-radius: var(--radius-hand);
-  box-shadow: 2px 3px 0 rgba(43, 42, 51, 0.15);
+  box-shadow: 2px 3px 0 var(--color-shadow);
 }
 .home-next--empty {
   display: block;
@@ -39,7 +45,7 @@
 .home-card {
   padding: var(--space-3) var(--space-4) var(--space-4);
   margin-bottom: var(--space-4);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--color-surface);
   border: 2px solid var(--color-ink-faint);
   border-radius: var(--radius-hand-alt);
 }
