@@ -94,3 +94,16 @@ export const TIME_WHEEL_OPTIONS = {
   minutes: Array.from({ length: 60 / MINUTE_STEP }, (_, i) => ({ value: i * MINUTE_STEP, label: `${pad(i * MINUTE_STEP)}분` })),
 }
 
+
+/** "YYYY-MM-DD"에 n일을 더한다(기기 시간대 기준). */
+export function addDays(value, n) {
+  const { year, month, day } = splitDate(value)
+  const d = new Date(year, month - 1, day + n)
+  return joinDate({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() })
+}
+
+/** 그 날짜가 속한 주의 월요일 */
+export function mondayOf(value) {
+  const { year, month, day } = splitDate(value)
+  return addDays(value, -((new Date(year, month - 1, day).getDay() + 6) % 7))
+}

@@ -9,9 +9,11 @@ import {
   SignupSentPage,
   VerifyEmailPage,
 } from './pages/auth/AuthPages.jsx'
+import CalendarPage from './pages/calendar/CalendarPage.jsx'
 import { GuidePage, PrivacyPage } from './pages/help/HelpPages.jsx'
 import HomePage from './pages/home/HomePage.jsx'
 import OnboardingPage from './pages/onboarding/OnboardingPage.jsx'
+import { PlannerPage, SchedulePreviewPage } from './pages/planner/PlannerPages.jsx'
 import SettingsPage from './pages/settings/SettingsPage.jsx'
 import StylePage from './pages/StylePage.jsx'
 import { SubjectFormPage, SubjectsPage } from './pages/subjects/SubjectPages.jsx'
@@ -23,8 +25,9 @@ export default function App() {
         {/* 로그인 필요: 하단 바 5칸 + 설정(톱니바퀴) */}
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/planner" element={<PlaceholderPage title="플래너">오늘 할 일과 날짜별 목록이 여기에 생겨요.</PlaceholderPage>} />
-          <Route path="/calendar" element={<PlaceholderPage title="캘린더">주간·월간 달력이 여기에 생겨요.</PlaceholderPage>} />
+          <Route path="/planner" element={<PlannerPage />} />
+          <Route path="/planner/new" element={<SchedulePreviewPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/subjects" element={<SubjectsPage />} />
           <Route path="/subjects/new" element={<SubjectFormPage />} />
           <Route path="/subjects/:id/edit" element={<SubjectFormPage />} />

@@ -1,0 +1,192 @@
+.planner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.planner__head .dp-title {
+  margin: 0;
+}
+.planner__h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 var(--space-2);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  font-weight: 700;
+}
+.planner__day-sum {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+.planner__empty,
+.planner__hint {
+  color: var(--color-ink-soft);
+}
+.planner__hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+.planner__notice {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-left: 4px solid var(--color-pen-blue);
+}
+.planner__warnings {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+.planner__link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--color-pen-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.planner__accept {
+  width: 100%;
+  margin-top: var(--space-5);
+}
+.planner__unplaced {
+  margin-top: var(--space-6);
+  padding-top: var(--space-2);
+  border-top: 2px dashed var(--color-ink-faint);
+}
+
+/* 보기 전환 */
+.segmented {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+.segmented button {
+  flex: 1;
+  min-height: var(--touch-min);
+  border: 2px solid var(--color-ink-faint);
+  border-radius: var(--radius-hand-alt);
+  background: none;
+  color: var(--color-ink);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+.segmented button[aria-pressed='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-highlight);
+}
+
+/* 진행률 */
+.progress {
+  margin: var(--space-4) 0 0;
+}
+.progress__text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.progress__text strong {
+  font-size: var(--text-md);
+}
+.progress__minutes {
+  margin-left: auto;
+  color: var(--color-ink-soft);
+}
+.progress__bar {
+  height: 12px;
+  margin-top: var(--space-1);
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-hand);
+  overflow: hidden;
+}
+.progress__bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-highlight);
+  transition: width 0.3s;
+}
+
+/* 일정 항목 */
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+  border-bottom: 1px solid var(--color-paper-line);
+}
+.task__main {
+  flex: 1;
+  min-width: 0;
+}
+.task__title {
+  margin: var(--space-2) 0 0;
+}
+.task__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 0 calc(34px + var(--space-3)); /* 체크 상자 폭만큼 들여 쓴다 */
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+.task--preview .task__meta {
+  margin-left: 0;
+}
+.task__meta .dp-tag {
+  font-size: var(--text-md);
+}
+.task__lock {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border: none;
+  background: none;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+.task__lock[aria-pressed='true'] {
+  color: var(--color-pen-blue);
+}
+
+/* 부족 */
+.shortage {
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-surface);
+  border: 2px solid var(--color-pen-red);
+  border-radius: var(--radius-hand);
+}
+.shortage .planner__h2 {
+  margin-top: 0;
+}
+.shortage__exams {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-5);
+}
+.shortage__candidates {
+  margin: var(--space-3) 0;
+  padding: 0;
+  border: none;
+}
+.shortage__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

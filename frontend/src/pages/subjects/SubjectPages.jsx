@@ -1,5 +1,5 @@
 // 과목 탭: 과목 목록(D-day), 과목·시험 등록·수정·삭제
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { formatDateLabel, formatTimeLabel } from '../../components/datetime.js'
@@ -9,14 +9,19 @@ import { Button, ChoiceGroup, DdayStamp, Mark, SubjectTag, TextInput } from '../
 import {
   COLORS,
   EXAM_FORMATS,
+  IMPORTANCES,
   LEVELS,
+  VOLUMES,
   WEIGHTS,
   emptyForm,
   fromSubject,
   labelOf,
+  newScopeItem,
+  splitScope,
   toRequest,
   validate,
 } from './subjectForm.js'
+import { ProgressBar } from '../planner/PlannerPages.jsx'
 import './subjects.css'
 
 const errorMessage = (e) => e.data?.message ?? '잠시 후 다시 시도해 주세요.'
@@ -26,7 +31,7 @@ function formatExamDate(exam) {
   return exam.time ? `${date} ${formatTimeLabel(exam.time)}` : date
 }
 
-function SubjectCard({ subject }) {
+function SubjectCard({ subject, tasks }) {
   const { exam } = subject
   return (
     <li className="subject-card">
@@ -51,20 +56,115 @@ function SubjectCard({ subject }) {
         ) : (
           <p className="subject-card__empty">시험 정보를 아직 안 넣었어요.</p>
         )}
+        {tasks.length > 0 && <ProgressBar tasks={tasks} label="진도" />}
         <p className="subject-card__meta">
-          {labelOf(EXAM_FORMATS, subject.examFormat)} · 난이도 {subject.difficulty} · 자신감 {subject.confidence}
+          {labelOf(EXAM_FORMATS, subject.examFormat)} · 난이도 {subject.difficulty} · 학습량 {subject.studyAmount}
         </p>
       </Link>
     </li>
   )
 }
 
+/** 범위 항목: 일정 계산 단위. 범위 텍스트에서 나눠 만들고 중요도·분량·순서를 고른다. */
+function ScopeItemsEditor({ items, scope, onChange, error }) {
+  const headingId = useId()
+  const update = (key, patch) => onChange(items.map((i) => (i.key === key ? { ...i, ...patch } : i)))
+  const move = (index, delta) => {
+    const next = [...items]
+    const [item] = next.splice(index, 1)
+    next.splice(index + delta, 0, item)
+    onChange(next)
+  }
+  const fromScope = () => {
+    const have = new Set(items.map((i) => i.name.trim()))
+    onChange([...items, ...splitScope(scope).filter((n) => !have.has(n)).map((n) => newScopeItem(n))])
+  }
+
+  return (
+    <section className="scope-items" aria-labelledby={headingId}>
+      <h3 id={headingId} className="scope-items__title">
+        범위 항목
+      </h3>
+      <p className="scope-items__hint">
+        일정은 이 항목으로 계산해요. 비워 두면 범위 전체를 한 덩어리로 봐요.
+      </p>
+      <div className="scope-items__actions">
+        <Button variant="secondary" onClick={fromScope} disabled={!splitScope(scope).length}>
+          범위 글에서 항목 만들기
+        </Button>
+        <Button variant="secondary" onClick={() => onChange([...items, newScopeItem()])}>
+          + 항목 추가
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="subjects__error">
+          {error}
+        </p>
+      )}
+      <ol className="scope-items__list">
+        {items.map((item, i) => {
+          const name = item.name.trim() || `항목 ${i + 1}`
+          return (
+            <li key={item.key} className="scope-item">
+              <div className="scope-item__head">
+                <TextInput
+                  label={`항목 ${i + 1}${item.source === 'AI' ? ' (AI 분석)' : ''}`}
+                  value={item.name}
+                  onChange={(e) => update(item.key, { name: e.target.value })}
+                  maxLength={50}
+                  placeholder="예: 3장 트리"
+                />
+                <div className="scope-item__tools">
+                  <button type="button" aria-label={`${name} 위로`} disabled={i === 0} onClick={() => move(i, -1)}>
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${name} 아래로`}
+                    disabled={i === items.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${name} 삭제`}
+                    onClick={() => onChange(items.filter((x) => x.key !== item.key))}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <ChoiceGroup
+                legend="중요도"
+                name={`importance-${item.key}`}
+                options={IMPORTANCES}
+                value={item.importance}
+                onChange={(v) => update(item.key, { importance: v })}
+              />
+              <ChoiceGroup
+                legend="분량"
+                name={`volume-${item.key}`}
+                options={VOLUMES}
+                value={item.volume}
+                onChange={(v) => update(item.key, { volume: v })}
+              />
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
 export function SubjectsPage() {
   const [subjects, setSubjects] = useState(null)
   const [error, setError] = useState(null)
+  const [tasks, setTasks] = useState([])
 
   useEffect(() => {
     api('/subjects').then(setSubjects, (e) => setError(errorMessage(e)))
+    api('/tasks').then(setTasks, () => {}) // 진도율은 없어도 목록은 보여 준다
   }, [])
 
   return (
@@ -81,7 +181,7 @@ export function SubjectsPage() {
       {subjects?.length > 0 && (
         <ul className="subjects__list">
           {subjects.map((s) => (
-            <SubjectCard key={s.id} subject={s} />
+            <SubjectCard key={s.id} subject={s} tasks={tasks.filter((t) => t.subjectId === s.id)} />
           ))}
         </ul>
       )}
@@ -176,12 +276,12 @@ export function SubjectFormPage() {
           hint="1 쉬움 ~ 5 어려움"
         />
         <ChoiceGroup
-          legend="자신감"
-          name="confidence"
+          legend="학습량"
+          name="studyAmount"
           options={LEVELS}
-          value={form.confidence}
-          onChange={set('confidence')}
-          hint="1 자신 없음 ~ 5 자신 있음"
+          value={form.studyAmount}
+          onChange={set('studyAmount')}
+          hint="지금까지 공부한 정도 · 1 거의 안 봄 ~ 5 충분히 봄"
         />
 
         <h2 className="dp-heading">시험 정보</h2>
@@ -205,6 +305,12 @@ export function SubjectFormPage() {
           maxLength={500}
           placeholder="예: 3~7장, 강의자료 4주차까지"
           error={errors.scope}
+        />
+        <ScopeItemsEditor
+          items={form.scopeItems}
+          scope={form.scope}
+          onChange={set('scopeItems')}
+          error={errors.scopeItems}
         />
         <ChoiceGroup legend="비중" name="weight" options={WEIGHTS} value={form.weight} onChange={set('weight')} hint="이 시험이 얼마나 중요한지" />
 

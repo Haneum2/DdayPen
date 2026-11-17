@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../App.jsx'
@@ -42,6 +42,7 @@ test('시험 날짜가 비어 있으면 exam 없이 보낸다', () => {
     time: null,
     scope: null,
     weight: 'NORMAL',
+    scopeItems: [],
   })
 })
 
@@ -78,10 +79,10 @@ test('과목 탭: 하단 탭 4개와 과목별 D-day를 보여 준다', async ()
         color: 2,
         examFormat: 'WRITTEN',
         difficulty: 4,
-        confidence: 2,
+        studyAmount: 2,
         exam: { date: todayString(inTenDays), time: '10:30:00', scope: '3~7장', weight: 'HIGH' },
       },
-      { id: 8, name: '영어회화', color: 5, examFormat: 'OTHER', difficulty: 2, confidence: 4, exam: null },
+      { id: 8, name: '영어회화', color: 5, examFormat: 'OTHER', difficulty: 2, studyAmount: 4, exam: null },
     ],
   })
   render(
@@ -98,4 +99,50 @@ test('과목 탭: 하단 탭 4개와 과목별 D-day를 보여 준다', async ()
   const tabs = within(screen.getByRole('navigation', { name: '주요 화면' })).getAllByRole('link')
   expect(tabs.map((t) => t.textContent)).toEqual(['홈', '플래너', '캘린더', '과목', '메모'])
   expect(tabs[3]).toHaveClass('active')
+})
+
+test('범위 글을 항목으로 나누고 순서·중요도를 바꿔 저장한다', async () => {
+  const exam = { date: '2099-12-01', time: null, scope: '3장, 4장\n5장', weight: 'HIGH', scopeItems: [{ id: 31, name: '3장', importance: 'HIGH', volume: 'NORMAL', source: 'AI' }] }
+  const subject = { id: 7, name: '자료구조', color: 2, examFormat: 'WRITTEN', difficulty: 4, studyAmount: 2, exam }
+  document.cookie = 'XSRF-TOKEN=t'
+  const fetchMock = vi.fn(async (url) => {
+    if (url === '/api/auth/me') return json(200, { id: 1, loginId: 'student1' })
+    if (url === '/api/subjects/7') return json(200, subject)
+    if (url === '/api/subjects' || url === '/api/tasks') return json(200, [])
+    return json(401, {})
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(
+    <MemoryRouter initialEntries={['/subjects/7/edit']}>
+      <App />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByLabelText('항목 1 (AI 분석)')).toHaveValue('3장')
+  fireEvent.click(screen.getByRole('button', { name: '범위 글에서 항목 만들기' })) // 이미 있는 3장은 다시 넣지 않는다
+  expect(screen.getByLabelText('항목 2')).toHaveValue('4장')
+  expect(screen.getByLabelText('항목 3')).toHaveValue('5장')
+
+  fireEvent.click(screen.getByRole('button', { name: '5장 위로' }))
+  const items = screen.getAllByRole('listitem').filter((li) => li.classList.contains('scope-item'))
+  fireEvent.click(within(items[1]).getByLabelText('확실하지 않음'))
+  fireEvent.click(within(items[2]).getByLabelText('많음'))
+  fireEvent.click(screen.getByRole('button', { name: '4장 삭제' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ 항목 추가' }))
+  fireEvent.change(screen.getByLabelText('항목 3'), { target: { value: '부록' } })
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true))
+  const put = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')
+  expect(JSON.parse(put[1].body).exam.scopeItems).toEqual([
+    { id: 31, name: '3장', importance: 'HIGH', volume: 'NORMAL', source: 'AI' },
+    { name: '5장', importance: 'UNSURE', volume: 'NORMAL', source: 'MANUAL' },
+    { name: '부록', importance: 'NORMAL', volume: 'NORMAL', source: 'MANUAL' },
+  ])
+})
+
+test('범위 항목 이름이 비어 있으면 저장하지 않는다', () => {
+  const f = { ...emptyForm(), name: 'a', examDate: '2099-12-01', scopeItems: [{ key: 'k', name: ' ', importance: 'NORMAL', volume: 'NORMAL' }] }
+  expect(validate(f, { today: '2026-11-18' }).scopeItems).toBe('이름이 빈 범위 항목이 있어요.')
+  expect(validate({ ...f, examDate: '' }, { today: '2026-11-18' }).examDate).toBe('시험 날짜를 입력해 주세요.')
 })

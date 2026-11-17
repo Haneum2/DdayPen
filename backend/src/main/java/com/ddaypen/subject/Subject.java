@@ -42,8 +42,8 @@ public class Subject {
     @Column(nullable = false)
     private int difficulty; // 1~5
 
-    @Column(nullable = false)
-    private int confidence; // 1~5
+    @Column(name = "study_amount", nullable = false)
+    private int studyAmount; // 1~5 지금까지 공부한 정도
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -59,12 +59,12 @@ public class Subject {
         this.createdAt = Instant.now();
     }
 
-    void update(String name, int color, ExamFormat examFormat, int difficulty, int confidence) {
+    void update(String name, int color, ExamFormat examFormat, int difficulty, int studyAmount) {
         this.name = name;
         this.color = color;
         this.examFormat = examFormat;
         this.difficulty = difficulty;
-        this.confidence = confidence;
+        this.studyAmount = studyAmount;
     }
 
     /** 시험이 없으면 만들어서 돌려준다. */
@@ -99,8 +99,8 @@ public class Subject {
         return difficulty;
     }
 
-    public int getConfidence() {
-        return confidence;
+    public int getStudyAmount() {
+        return studyAmount;
     }
 
     public Exam getExam() {

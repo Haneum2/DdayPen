@@ -5,8 +5,11 @@ import com.ddaypen.user.UserRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,11 +23,17 @@ public class SubjectService {
     public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     static final int COLOR_COUNT = 6;
 
-    public record SubjectInput(String name, Integer color, ExamFormat examFormat, int difficulty, int confidence,
+    public record SubjectInput(String name, Integer color, ExamFormat examFormat, int difficulty, int studyAmount,
             ExamInput exam) {
     }
 
-    public record ExamInput(LocalDate date, LocalTime time, String scope, ExamWeight weight) {
+    /** scopeItems가 null이면 범위 항목은 그대로 둔다. */
+    public record ExamInput(LocalDate date, LocalTime time, String scope, ExamWeight weight,
+            List<ScopeItemInput> scopeItems) {
+    }
+
+    /** id가 있으면 수정, 없으면 추가. 목록 순서가 범위 순서다. */
+    public record ScopeItemInput(Long id, String name, Importance importance, Volume volume, ScopeSource source) {
     }
 
     private final SubjectRepository subjects;
@@ -54,7 +63,7 @@ public class SubjectService {
         checkNameFree(userId, input.name(), null);
         Subject subject = new Subject(users.getReferenceById(userId));
         int color = input.color() != null ? input.color() : nextColor(userId);
-        subject.update(input.name().trim(), color, input.examFormat(), input.difficulty(), input.confidence());
+        subject.update(input.name().trim(), color, input.examFormat(), input.difficulty(), input.studyAmount());
         applyExam(subject, input.exam());
         return subjects.save(subject);
     }
@@ -65,7 +74,7 @@ public class SubjectService {
         Subject subject = find(userId, subjectId);
         checkNameFree(userId, input.name(), subjectId);
         int color = input.color() != null ? input.color() : subject.getColor();
-        subject.update(input.name().trim(), color, input.examFormat(), input.difficulty(), input.confidence());
+        subject.update(input.name().trim(), color, input.examFormat(), input.difficulty(), input.studyAmount());
         applyExam(subject, input.exam());
         return subject;
     }
@@ -94,7 +103,40 @@ public class SubjectService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "EXAM_DATE_PAST", "시험 날짜는 오늘이나 그 이후여야 해요.");
         }
         String scope = input.scope() == null || input.scope().isBlank() ? null : input.scope().trim();
-        subject.examForUpdate().update(input.date(), input.time(), scope, input.weight());
+        Exam updated = subject.examForUpdate();
+        updated.update(input.date(), input.time(), scope, input.weight());
+        if (input.scopeItems() != null) {
+            syncScopeItems(updated, input.scopeItems());
+        }
+    }
+
+    /** 범위 항목 전체 교체: 추가·수정·삭제·순서 변경을 한 번에 한다. 시험이 없으면 400. */
+    @Transactional
+    public Subject replaceScopeItems(Long userId, Long subjectId, List<ScopeItemInput> items) {
+        Subject subject = find(userId, subjectId);
+        if (subject.getExam() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NO_EXAM", "시험 정보를 먼저 넣어 주세요.");
+        }
+        syncScopeItems(subject.getExam(), items);
+        return subject;
+    }
+
+    private void syncScopeItems(Exam exam, List<ScopeItemInput> inputs) {
+        Map<Long, ScopeItem> existing = new HashMap<>();
+        exam.getScopeItems().forEach(i -> existing.put(i.getId(), i));
+        List<ScopeItem> next = new ArrayList<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            ScopeItemInput in = inputs.get(i);
+            ScopeItem item = in.id() == null ? new ScopeItem(exam) : existing.remove(in.id());
+            if (item == null) { // 이 시험의 항목이 아니다(다른 사람 것 포함)
+                throw new ApiException(HttpStatus.BAD_REQUEST, "SCOPE_ITEM_NOT_FOUND", "범위 항목을 찾을 수 없어요.");
+            }
+            item.update(in.name().trim(), in.importance(), in.volume() == null ? Volume.NORMAL : in.volume(), i,
+                    in.source() == null ? ScopeSource.MANUAL : in.source());
+            next.add(item);
+        }
+        exam.getScopeItems().clear(); // 목록에서 빠진 항목은 orphanRemoval로 지워진다
+        exam.getScopeItems().addAll(next);
     }
 
     private Subject find(Long userId, Long subjectId) {

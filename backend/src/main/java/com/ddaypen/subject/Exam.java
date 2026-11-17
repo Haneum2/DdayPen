@@ -1,5 +1,6 @@
 package com.ddaypen.subject;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -8,10 +9,14 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "exams")
@@ -37,6 +42,10 @@ public class Exam {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private ExamWeight weight;
+
+    @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position")
+    private List<ScopeItem> scopeItems = new ArrayList<>();
 
     protected Exam() {
     }
@@ -66,5 +75,13 @@ public class Exam {
 
     public ExamWeight getWeight() {
         return weight;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public List<ScopeItem> getScopeItems() {
+        return scopeItems;
     }
 }

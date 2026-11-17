@@ -77,10 +77,10 @@ test('로그인한 사용자: 홈 요약, 하단 바 5칸, 톱니바퀴로 설�
         color: 2,
         examFormat: 'WRITTEN',
         difficulty: 4,
-        confidence: 2,
+        studyAmount: 2,
         exam: { date: todayString(inThreeDays), time: '10:30:00', scope: '3~7장', weight: 'HIGH' },
       },
-      { id: 8, name: '영어회화', color: 5, examFormat: 'OTHER', difficulty: 2, confidence: 4, exam: null },
+      { id: 8, name: '영어회화', color: 5, examFormat: 'OTHER', difficulty: 2, studyAmount: 4, exam: null },
     ],
   })
   renderAt('/')

@@ -86,3 +86,17 @@ export const GearIcon = (p) => (
     />
   </Icon>
 )
+
+export const LockIcon = (p) => (
+  <Icon {...p}>
+    <rect x="5.2" y="10.6" width="13.6" height="9.4" rx="2" />
+    <path d="M8.3 10.5V7.6c0-2.2 1.6-3.8 3.7-3.8s3.7 1.6 3.7 3.8v2.9" />
+  </Icon>
+)
+
+export const UnlockIcon = (p) => (
+  <Icon {...p}>
+    <rect x="5.2" y="10.6" width="13.6" height="9.4" rx="2" />
+    <path d="M8.3 10.5V7.6c0-2.2 1.6-3.8 3.7-3.8 1.6 0 2.9.9 3.4 2.3" />
+  </Icon>
+)

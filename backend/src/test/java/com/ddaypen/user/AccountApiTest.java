@@ -69,7 +69,7 @@ class AccountApiTest {
     void 계정_삭제는_비밀번호가_맞아야_하고_데이터와_세션이_사라지며_남의_계정은_그대로() throws Exception {
         MockHttpSession alice = loginAs("alice");
         MockHttpSession bob = loginAs("bob");
-        String subject = "{\"name\":\"자료구조\",\"examFormat\":\"MIXED\",\"difficulty\":3,\"confidence\":3,"
+        String subject = "{\"name\":\"자료구조\",\"examFormat\":\"MIXED\",\"difficulty\":3,\"studyAmount\":3,"
                 + "\"exam\":{\"date\":\"" + LocalDate.now().plusDays(5) + "\",\"weight\":\"NORMAL\"}}";
         call(alice, post("/api/subjects"), subject).andExpect(status().isCreated());
         call(bob, post("/api/subjects"), subject).andExpect(status().isCreated());

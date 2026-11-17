@@ -155,3 +155,14 @@
   color: var(--color-ink-soft);
   font-size: var(--text-sm);
 }
+.home-card__sub {
+  margin: var(--space-1) 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+.home-week__min {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+  word-break: keep-all;
+}

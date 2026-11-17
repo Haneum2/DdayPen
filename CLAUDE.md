@@ -13,7 +13,7 @@
 | ID | 기능 | 요약 |
 | --- | --- | --- |
 | F1 | 학습자 프로필 | 학습자 유형 선택, 하루 공부 가능 시간 설정 |
-| F2 | 과목 등록 | 과목명, 시험 형태, 난이도·자신감 |
+| F2 | 과목 등록 | 과목명, 시험 형태, 난이도·학습량(지금까지 공부한 정도) |
 | F3 | 시험 정보 입력 | 시험 날짜·시간, 범위, 비중 |
 | F4 | 중요 정보 메모 | 교수님·선생님 언급 내용을 자유 텍스트로 여러 개 작성·수정 |
 | F5 | AI 정보 분석 | 메모를 범위·중요도·출제 형태·주의사항으로 구조화, 사용자 확인·수정 |
@@ -41,6 +41,8 @@ docs/       PRD 등 문서
 
 - 일정의 날짜·시간 배분(생성·재조정)은 **AI 없이 규칙 기반 로직**으로 처리한다. AI는 (1) 메모 해석·구조화, (2) 학습 항목 문구와 배치 이유 작성에만 쓴다. (PRD 섹션 6·9)
 - 일정 배분 규칙은 **`docs/schedule-rules.md`(승인됨)**를 따른다. 규칙·계수를 바꾸면 이 문서를 먼저 고친다.
+- 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다.
+- 일정 API: `POST /api/schedule/preview`(저장 안 함) → `POST /api/schedule/accept`(`previewHash`로 같은 결과인지 서버가 다시 계산해 확인). 항목은 `GET /api/tasks`, 체크·고정은 `PATCH /api/tasks/{id}`. 범위 항목은 과목 저장 때 `exam.scopeItems`로, 또는 `PUT /api/subjects/{id}/scope-items`(목록 전체 교체, AI 분석 확정도 이 API).
 - 규칙 기반 일정 로직은 AI 호출과 분리한다. AI 한도 소진·장애 시에도 일정 생성·재조정은 동작해야 한다.
 - AI 호출은 **서버에서만** 한다. 브라우저에 API 키(서비스 키·사용자 키)를 노출하지 않는다.
 - AI 출력은 JSON으로 받아 서버에서 검증한 뒤 저장한다. 실패 시 1회 재시도, 그래도 실패하면 기존 일정을 유지하고 안내한다.
@@ -114,6 +116,7 @@ docs/       PRD 등 문서
 - 확인·선택 팝업은 `Dialog`(가운데), 날짜·시간은 `BottomSheet`(아래)를 쓴다. 브라우저 기본 `alert`/`confirm`은 쓰지 않는다.
 - 앱 시작: `layout/Launch.jsx`가 스플래시(로고, 매번 약 1.3초)를 보여 주는 동안 로그인 상태를 확인하고, 처음 온 비로그인 사용자는 온보딩(`/welcome`, 4장)으로 보낸다. 로그인 상태는 `layout/session.js`의 `useSession()`으로 읽는다.
 - 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
+- 플래너(`pages/planner/PlannerPages.jsx`: 오늘·날짜별·과목별, 일정 미리보기 `/planner/new`)와 캘린더(`pages/calendar/CalendarPage.jsx`)는 `pages/planner/tasks.js`의 `useTasks()`(불러오기·체크·고정)와 `TaskList`·`ProgressBar`를 같이 쓴다. 홈·과목 탭의 진도율도 같다.
 - 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
 - 설정 화면은 박스 4개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)

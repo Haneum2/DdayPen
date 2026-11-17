@@ -90,3 +90,66 @@
 .subjects__error {
   color: var(--color-pen-red);
 }
+
+/* 범위 항목 편집 */
+.scope-items {
+  margin-bottom: var(--space-5);
+}
+.scope-items__title {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  font-weight: 700;
+}
+.scope-items__hint {
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+.scope-items__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.scope-items__list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.scope-item {
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 2px dashed var(--color-ink-faint);
+  border-radius: var(--radius-hand-alt);
+}
+.scope-item__head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.scope-item__head .dp-field {
+  flex: 1;
+  min-width: 0;
+}
+.scope-item__tools {
+  display: flex;
+  margin-bottom: var(--space-4);
+}
+.scope-item__tools button {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  border: none;
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-lg);
+  cursor: pointer;
+}
+.scope-item__tools button:disabled {
+  color: var(--color-ink-faint);
+  cursor: default;
+}
+.subject-card__link .progress {
+  margin: var(--space-3) 0 var(--space-2);
+}

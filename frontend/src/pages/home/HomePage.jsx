@@ -2,20 +2,18 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
-import { formatDateLabel, formatTimeLabel, weekdayOf } from '../../components/datetime.js'
+import { addDays, formatDateLabel, formatTimeLabel, mondayOf, weekdayOf } from '../../components/datetime.js'
 import { daysUntil, formatDday, todayString } from '../../components/dday.js'
 import { DdayStamp, Mark, SubjectTag } from '../../components/ui.jsx'
+import { TaskList } from '../planner/PlannerPages.jsx'
+import { formatMinutes, groupBy, minutesOf, useTasks } from '../planner/tasks.js'
 import './home.css'
 
 const SUBJECT_PREVIEW = 4
+const TODAY_PREVIEW = 4
 
 /** 이번 주 월~일 "YYYY-MM-DD" */
-function thisWeek(today = new Date()) {
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
-  return Array.from({ length: 7 }, (_, i) =>
-    todayString(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)),
-  )
-}
+const thisWeek = (today = todayString()) => Array.from({ length: 7 }, (_, i) => addDays(mondayOf(today), i))
 
 /** 카드: 제목이 해당 화면으로 가는 링크. 안의 항목은 각자 링크라 카드 전체를 링크로 감싸지 않는다. */
 function Card({ title, to, more = '보기', children }) {
@@ -37,6 +35,7 @@ function Card({ title, to, more = '보기', children }) {
 export default function HomePage() {
   const { me } = useOutletContext()
   const [subjects, setSubjects] = useState(null)
+  const { tasks, update } = useTasks()
 
   useEffect(() => {
     api('/subjects').then(setSubjects, () => setSubjects([]))
@@ -47,6 +46,9 @@ export default function HomePage() {
   const next = upcoming[0]
   const week = thisWeek()
   const examsOn = (date) => upcoming.filter((s) => s.exam.date === date)
+  const byDate = groupBy((tasks ?? []).filter((t) => t.date), (t) => t.date)
+  const todays = byDate.get(today) ?? []
+  const doneToday = todays.filter((t) => t.done).length
 
   return (
     <main className="dp-page home">
@@ -76,15 +78,30 @@ export default function HomePage() {
       )}
 
       <Card title="오늘 할 일" to="/planner">
-        <p className="home-card__empty">일정을 만들면 오늘 할 일이 여기에 보여요.</p>
+        {todays.length ? (
+          <>
+            <p className="home-card__sub">
+              {todays.length}개 중 {doneToday}개 완료 · {formatMinutes(minutesOf(todays))}
+            </p>
+            <TaskList tasks={todays.slice(0, TODAY_PREVIEW)} subjects={subjects} onUpdate={update} />
+            {todays.length > TODAY_PREVIEW && <p className="home-card__sub">외 {todays.length - TODAY_PREVIEW}개</p>}
+          </>
+        ) : tasks?.length ? (
+          <p className="home-card__empty">오늘은 할 일이 없어요.</p>
+        ) : (
+          <p className="home-card__empty">
+            <Link to="/planner/new">일정을 만들면 오늘 할 일이 여기에 보여요 ›</Link>
+          </p>
+        )}
       </Card>
 
       <Card title="이번 주" to="/calendar">
         <ol className="home-week">
           {week.map((date) => {
             const exams = examsOn(date)
+            const minutes = minutesOf(byDate.get(date) ?? [])
             const [y, m, d] = date.split('-').map(Number)
-            const label = `${m}월 ${d}일 ${weekdayOf(y, m, d)}요일${exams.length ? `, 시험: ${exams.map((s) => s.name).join(', ')}` : ''}`
+            const label = `${m}월 ${d}일 ${weekdayOf(y, m, d)}요일${minutes ? `, 할 일 ${formatMinutes(minutes)}` : ''}${exams.length ? `, 시험: ${exams.map((s) => s.name).join(', ')}` : ''}`
             return (
               <li key={date}>
                 <Link
@@ -94,6 +111,7 @@ export default function HomePage() {
                 >
                   <span className="home-week__wd">{weekdayOf(y, m, d)}</span>
                   <span className="home-week__num">{d}</span>
+                  {minutes > 0 && <span className="home-week__min">{formatMinutes(minutes)}</span>}
                   {exams.map((s) => (
                     <span key={s.id} className="home-week__exam" style={{ background: `var(--subject-${s.color})` }}>
                       {s.name}

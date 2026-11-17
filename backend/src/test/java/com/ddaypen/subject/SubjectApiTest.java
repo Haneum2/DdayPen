@@ -138,8 +138,8 @@ class SubjectApiTest {
         String valid = subjectJson("자료구조", TODAY.plusDays(3));
         call(alice, post("/api/subjects"), valid.replace("\"difficulty\":3", "\"difficulty\":6"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("difficulty"));
-        call(alice, post("/api/subjects"), valid.replace("\"confidence\":2", "\"confidence\":0"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("confidence"));
+        call(alice, post("/api/subjects"), valid.replace("\"studyAmount\":2", "\"studyAmount\":0"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("studyAmount"));
         call(alice, post("/api/subjects"), valid.replace("\"color\":null", "\"color\":7"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("color"));
         call(alice, post("/api/subjects"), valid.replace("\"name\":\"자료구조\"", "\"name\":\"  \""))
@@ -209,7 +209,7 @@ class SubjectApiTest {
     private static String subjectJson(String name, LocalDate examDate) {
         String exam = examDate == null ? "null" : examJson(examDate, "3장");
         return """
-                {"name":"%s","color":null,"examFormat":"MIXED","difficulty":3,"confidence":2,"exam":%s}"""
+                {"name":"%s","color":null,"examFormat":"MIXED","difficulty":3,"studyAmount":2,"exam":%s}"""
                 .formatted(name, exam);
     }
 
