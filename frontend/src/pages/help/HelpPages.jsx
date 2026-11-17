@@ -1,13 +1,24 @@
 // 도움말: 사용 가이드, 개인정보 처리방침. 로그인 전(가입 화면)에서도 열 수 있다.
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useSession } from '../../layout/session.js'
 import './help.css'
 
 function HelpLayout({ title, children }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { me } = useSession()
+
+  // 앱 안에서 넘어왔을 때만 뒤로 간다. 주소로 바로 열었으면(첫 화면, key === 'default')
+  // 브라우저 뒤로 가기는 앱 밖으로 나가거나 아무 일도 안 일어나므로 앱 안의 화면으로 보낸다.
+  const goBack = () => {
+    if (location.key !== 'default') navigate(-1)
+    else navigate(me ? '/settings' : '/login', { replace: true })
+  }
+
   return (
     <main className="dp-page help">
       <p className="help__back">
-        <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>
+        <button type="button" onClick={goBack}>
           ← 돌아가기
         </button>
       </p>
