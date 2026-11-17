@@ -87,7 +87,7 @@ test('플래너 오늘: 체크하면 저장하고, 고정 버튼으로 고정한
 
   const check = await screen.findByRole('checkbox', { name: '3장 학습 (1/2) · 1시간 20분' })
   expect(screen.queryByRole('checkbox', { name: /3장 학습 \(2\/2\)/ })).not.toBeInTheDocument() // 내일 항목은 오늘 보기에 없다
-  expect(screen.getByRole('region', { name: '배치 못 한 항목' })).toHaveTextContent('5장 복습')
+  expect(screen.queryByRole('region', { name: '배치 못 한 항목' })).not.toBeInTheDocument() // 오늘 보기에는 없다
   expect(screen.getByRole('progressbar', { name: '전체 진도' })).toHaveAttribute('aria-valuenow', '0')
 
   fireEvent.click(check)
@@ -118,6 +118,7 @@ test('플래너 날짜별·과목별 보기', async () => {
       task(1),
       task(2, { date: addDays(TODAY, 1), title: '4장 학습', done: true }),
       task(3, { subjectId: 2, scopeItemId: 21, title: '1장 학습', date: addDays(TODAY, 2) }),
+      task(4, { subjectId: 2, scopeItemId: 22, title: '2장 복습', kind: 'REVIEW', date: null }),
     ],
   })
   renderAt('/planner')
@@ -132,12 +133,14 @@ test('플래너 날짜별·과목별 보기', async () => {
   const ds = screen.getByRole('region', { name: '자료구조' })
   expect(within(ds).getByRole('progressbar', { name: '자료구조 진도' })).toHaveAttribute('aria-valuenow', '50')
   expect(screen.queryByRole('region', { name: '운영체제' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: '배치 못 한 항목' })).not.toBeInTheDocument() // 자료구조에는 배치 못 한 항목이 없다
 
   // 다른 과목을 누르면 그 과목 일정만 보인다
   fireEvent.click(screen.getByRole('button', { name: '운영체제' }))
   expect(screen.getByRole('button', { name: '운영체제' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('checkbox', { name: /1장 학습/ })).toBeInTheDocument()
   expect(screen.queryByRole('checkbox', { name: /3장 학습/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('region', { name: '배치 못 한 항목' })).toHaveTextContent('2장 복습')
 })
 
 test('일정이 없으면 만들기로 안내', async () => {

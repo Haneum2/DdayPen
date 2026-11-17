@@ -148,6 +148,7 @@ export function PlannerPage() {
     const groups = groupBy(tasks, (t) => t.subjectId)
     const withTasks = (subjects ?? []).filter((s) => groups.has(s.id))
     const current = withTasks.find((s) => s.id === subjectId) ?? withTasks[0]
+    const currentUnplaced = current ? unplaced.filter((t) => t.subjectId === current.id) : []
     body = current && (
       <>
         <div className="subject-tabs" role="group" aria-label="과목">
@@ -167,6 +168,14 @@ export function PlannerPage() {
           <ProgressBar tasks={groups.get(current.id)} label={`${current.name} 진도`} />
           {list(groups.get(current.id).filter((t) => t.date), true)}
         </section>
+        {/* 배치 못 한 항목은 고른 과목에 속한 것만 그 과목 아래에 보여 준다 */}
+        {currentUnplaced.length > 0 && (
+          <section className="planner__unplaced" aria-label="배치 못 한 항목">
+            <h2 className="planner__h2">배치 못 한 항목 · {formatMinutes(minutesOf(currentUnplaced))}</h2>
+            <p className="planner__hint">공부 시간이 모자라 날짜를 못 정했어요. 시간을 늘리거나 항목을 빼고 다시 만들어 보세요.</p>
+            {list(currentUnplaced)}
+          </section>
+        )}
       </>
     )
   }
@@ -190,13 +199,6 @@ export function PlannerPage() {
           <ProgressBar tasks={tasks} />
           <Segmented label="보기" options={VIEWS} value={view} onChange={setView} />
           {body}
-          {unplaced.length > 0 && (
-            <section className="planner__unplaced" aria-label="배치 못 한 항목">
-              <h2 className="planner__h2">배치 못 한 항목 · {formatMinutes(minutesOf(unplaced))}</h2>
-              <p className="planner__hint">공부 시간이 모자라 날짜를 못 정했어요. 시간을 늘리거나 항목을 빼고 다시 만들어 보세요.</p>
-              {list(unplaced)}
-            </section>
-          )}
         </>
       )}
     </main>
