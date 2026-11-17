@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { Button, Mark, TextInput } from '../../components/ui.jsx'
+import { useSession } from '../../layout/session.js'
 import { LOGIN_ID_RULE, PASSWORD_RULE, validateEmail, validateLoginId, validatePassword } from './rules.js'
 import './auth.css'
 
@@ -228,6 +229,7 @@ export function VerifyEmailPage() {
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const { refresh } = useSession()
   const [form, setForm] = useState({ loginId: '', password: '' })
   const [error, setError] = useState(null) // { message, unverifiedEmail? }
   const [busy, setBusy] = useState(false)
@@ -241,6 +243,7 @@ export function LoginPage() {
     setError(null)
     try {
       await api('/auth/login', { method: 'POST', body: form })
+      await refresh() // 앱 전체의 로그인 상태를 갱신한 뒤 홈으로
       navigate('/')
     } catch (err) {
       setError({

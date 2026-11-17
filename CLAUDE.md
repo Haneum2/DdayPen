@@ -110,6 +110,8 @@ docs/       PRD 등 문서
 
 - 디자인 토큰: `frontend/src/styles/tokens.css` (색·글꼴·간격). 새 색·간격은 여기에 추가하고 컴포넌트에서 값을 직접 쓰지 않는다.
 - 공통 컴포넌트: `frontend/src/components/ui.jsx` (Button, TextInput(multiline), ChoiceGroup, Checkbox, SubjectTag, Mark, DdayStamp). 날짜·시간 입력은 `components/pickers.jsx`(BottomSheet, WheelPicker, DateField, TimeField), 계산은 `components/datetime.js`·`components/dday.js`.
-- 로그인 후 화면은 `layout/AppShell.jsx`(상단 머리글 + 하단 탭 오늘·일정·과목·메모) 안에 라우트로 넣는다.
+- 앱 시작: `layout/Launch.jsx`가 스플래시(로고, 매번 약 1.3초)를 보여 주는 동안 로그인 상태를 확인하고, 처음 온 비로그인 사용자는 온보딩(`/welcome`, 4장)으로 보낸다. 로그인 상태는 `layout/session.js`의 `useSession()`으로 읽는다.
+- 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
+- 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { Button, ChoiceGroup, TextInput } from '../../components/ui.jsx'
+import { useSession } from '../../layout/session.js'
 
 const DAYS = [
   ['mon', '월'],
@@ -31,6 +32,7 @@ function validHours(value) {
 export default function SettingsPage() {
   const { me } = useOutletContext()
   const navigate = useNavigate()
+  const { setMe } = useSession()
   const [learnerType, setLearnerType] = useState('UNIVERSITY')
   const [hours, setHours] = useState(null)
   const [message, setMessage] = useState(null)
@@ -66,6 +68,7 @@ export default function SettingsPage() {
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' })
+    setMe(null)
     navigate('/login')
   }
 

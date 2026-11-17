@@ -1,0 +1,110 @@
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-3) 0 calc(var(--space-5) + env(safe-area-inset-bottom));
+}
+
+.onboarding__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  min-height: var(--touch-min);
+}
+.onboarding__skip {
+  min-height: var(--touch-min);
+  padding: 0 var(--space-2);
+  border: none;
+  background: none;
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+
+/* 옆으로 넘기는 슬라이드: 브라우저 스크롤 + scroll-snap */
+.onboarding__track {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.onboarding__track::-webkit-scrollbar {
+  display: none;
+}
+.onboarding__slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4) var(--space-5);
+  text-align: center;
+}
+.onboarding__ill svg {
+  width: min(220px, 60vw);
+  height: auto;
+}
+.onboarding__ill-text {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 18px;
+  fill: var(--color-pen-red);
+}
+.onboarding__title {
+  margin: var(--space-5) 0 var(--space-3);
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: var(--text-hand-xl);
+  line-height: 1.2;
+}
+.onboarding__body {
+  margin: 0;
+  max-width: 320px;
+  color: var(--color-ink-soft);
+  word-break: keep-all;
+}
+
+.onboarding__dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+.onboarding__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-ink-soft);
+  transition: width 0.2s, background 0.2s;
+}
+.onboarding__dot--on {
+  width: 22px;
+  border-radius: 6px;
+  background: var(--color-highlight);
+  border-color: var(--color-ink);
+}
+
+.onboarding__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-5);
+}
+.onboarding__cta {
+  width: 100%;
+}
+.onboarding__login {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--color-ink-soft);
+}

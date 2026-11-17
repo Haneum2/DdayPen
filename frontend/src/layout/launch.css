@@ -1,0 +1,54 @@
+.launch {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-paper);
+}
+
+.dp-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dp-logo__word {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: var(--text-hand-xl);
+  line-height: 1;
+  color: var(--color-ink);
+}
+
+/* 도장을 꾹 찍는 느낌 */
+.launch .dp-logo__mark {
+  animation: dp-stamp-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.dp-logo__char {
+  display: inline-block;
+}
+/* 도장이 찍힌 뒤 글자가 한 자씩 통통 떠오른다 */
+.launch .dp-logo__char {
+  animation: dp-char-pop 0.42s cubic-bezier(0.25, 1.4, 0.5, 1) both;
+  animation-delay: calc(0.3s + var(--i) * 0.11s);
+}
+@keyframes dp-char-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(-8deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+@keyframes dp-stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}

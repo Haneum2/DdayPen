@@ -1,0 +1,151 @@
+.home__hello {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink-soft);
+}
+
+/* 가장 가까운 시험 */
+.home-next {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+  color: inherit;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.75);
+  border: var(--border-ink);
+  border-radius: var(--radius-hand);
+  box-shadow: 2px 3px 0 rgba(43, 42, 51, 0.15);
+}
+.home-next--empty {
+  display: block;
+}
+.home-next__info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.home-next__label {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+.home-next__date {
+  font-size: var(--text-sm);
+}
+
+/* 카드 */
+.home-card {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  margin-bottom: var(--space-4);
+  background: rgba(255, 255, 255, 0.6);
+  border: 2px solid var(--color-ink-faint);
+  border-radius: var(--radius-hand-alt);
+}
+.home-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.home-card__title {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-lg);
+  font-weight: 700;
+}
+.home-card__more {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding-left: var(--space-3);
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  color: var(--color-ink-soft);
+  text-decoration: none;
+}
+.home-card__empty {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+
+/* 이번 주 */
+.home-week {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--space-1);
+}
+.home-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: var(--space-1) 2px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px 6px 12px 8px;
+}
+.home-week__day--today {
+  background: var(--color-highlight);
+}
+.home-week__wd {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.home-week__num {
+  font-weight: 700;
+}
+.home-week__exam {
+  max-width: 100%;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 과목 */
+.home-subjects {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.home-subjects__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  border: 1.5px dashed var(--color-ink-faint);
+  border-radius: 10px;
+}
+.home-subjects__item .dp-tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-subjects__dday {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-pen-red);
+}
+.home-subjects__rest {
+  display: flex;
+  align-items: center;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}

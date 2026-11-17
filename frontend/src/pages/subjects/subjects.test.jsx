@@ -8,7 +8,10 @@ import { emptyForm, toRequest, validate } from './subjectForm.js'
 const json = (status, data) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
 
 test('daysUntil: 기기 시간대의 날짜 기준으로 센다', () => {
   const today = new Date(2026, 10, 17, 23, 59) // 11월 17일 밤
@@ -52,7 +55,8 @@ function stubApi(routes) {
   )
 }
 
-test('로그인하지 않았으면 로그인 화면으로 보낸다', async () => {
+test('로그인하지 않았으면 로그인 화면으로 보낸다 (온보딩을 본 기기)', async () => {
+  localStorage.setItem('ddaypen.onboarded', '1')
   stubApi({})
   render(
     <MemoryRouter initialEntries={['/subjects']}>
@@ -92,6 +96,6 @@ test('과목 탭: 하단 탭 4개와 과목별 D-day를 보여 준다', async ()
   expect(screen.getByText('시험 정보를 아직 안 넣었어요.')).toBeInTheDocument()
 
   const tabs = within(screen.getByRole('navigation', { name: '주요 화면' })).getAllByRole('link')
-  expect(tabs.map((t) => t.textContent)).toEqual(['오늘', '일정', '과목', '메모'])
-  expect(tabs[2]).toHaveClass('active')
+  expect(tabs.map((t) => t.textContent)).toEqual(['홈', '플래너', '캘린더', '과목', '메모'])
+  expect(tabs[3]).toHaveClass('active')
 })
