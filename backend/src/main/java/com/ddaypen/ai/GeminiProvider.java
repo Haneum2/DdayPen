@@ -39,10 +39,13 @@ public class GeminiProvider implements AiProvider {
     @Override
     public Result complete(String apiKey, Request request) {
         return withClient(apiKey, client -> {
-            GenerateContentConfig params = GenerateContentConfig.builder()
+            GenerateContentConfig.Builder builder = GenerateContentConfig.builder()
                     .systemInstruction(Content.fromParts(Part.fromText(request.system())))
-                    .maxOutputTokens((int) request.maxTokens())
-                    .build();
+                    .maxOutputTokens((int) request.maxTokens());
+            if (request.json()) {
+                builder.responseMimeType("application/json"); // JSON 응답 모드
+            }
+            GenerateContentConfig params = builder.build();
             GenerateContentResponse response = client.models.generateContent(config.model(), request.user(), params);
             Long in = response.usageMetadata().flatMap(u -> u.promptTokenCount()).map(Integer::longValue).orElse(null);
             Long out = response.usageMetadata().flatMap(u -> u.candidatesTokenCount()).map(Integer::longValue).orElse(null);

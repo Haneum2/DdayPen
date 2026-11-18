@@ -1,7 +1,7 @@
 package com.ddaypen.note;
 
 import com.ddaypen.auth.AuthController.AuthUser;
-import com.ddaypen.note.NoteService.Analysis;
+import com.ddaypen.note.NoteService.Confirmation;
 import com.ddaypen.note.NoteService.Mode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 메모 작성·수정·삭제와 분석. 분석은 저장하지 않고 결과만 돌려준다.
- * 사용자가 확인하면 프론트가 PUT /api/subjects/{id}/scope-items(출처 RULE 또는 AI)로 범위 항목에 반영한다.
+ * 메모(F4) 작성·수정·삭제, 메모별 분석(F5)과 확인.
+ * 분석 결과는 메모에 저장되지만 확인(POST /api/notes/{id}/confirm) 전에는 범위 항목·일정에 반영되지 않는다.
  */
 @RestController
 public class NoteController {
@@ -38,11 +38,10 @@ public class NoteController {
     record AnalyzeRequest(@NotNull(message = "분석 방식을 골라 주세요.") Mode mode) {
     }
 
-    record NoteResponse(Long id, Long subjectId, String content, Instant createdAt, Instant updatedAt) {
-
-        static NoteResponse of(ImportantNote n) {
-            return new NoteResponse(n.getId(), n.getSubjectId(), n.getContent(), n.getCreatedAt(), n.getUpdatedAt());
-        }
+    /** analysis: 분석 결과(분석 전이면 null). status가 ANALYZED면 아직 반영되지 않은 제안이다 */
+    record NoteResponse(Long id, Long subjectId, String content, Instant createdAt, Instant updatedAt,
+            ImportantNote.Status analysisStatus, Mode analysisMode, MemoAnalysis analysis, Instant analyzedAt,
+            Instant confirmedAt) {
     }
 
     private final NoteService service;
@@ -51,22 +50,28 @@ public class NoteController {
         this.service = service;
     }
 
+    private NoteResponse view(ImportantNote n) {
+        return new NoteResponse(n.getId(), n.getSubjectId(), n.getContent(), n.getCreatedAt(), n.getUpdatedAt(),
+                n.getAnalysisStatus(), n.getAnalysisMode(), service.analysisOf(n).orElse(null), n.getAnalyzedAt(),
+                n.getConfirmedAt());
+    }
+
     @GetMapping("/api/subjects/{subjectId}/notes")
     public List<NoteResponse> list(@AuthenticationPrincipal AuthUser me, @PathVariable Long subjectId) {
-        return service.list(me.id(), subjectId).stream().map(NoteResponse::of).toList();
+        return service.list(me.id(), subjectId).stream().map(this::view).toList();
     }
 
     @PostMapping("/api/subjects/{subjectId}/notes")
     @ResponseStatus(HttpStatus.CREATED)
     public NoteResponse create(@AuthenticationPrincipal AuthUser me, @PathVariable Long subjectId,
             @Valid @RequestBody NoteRequest req) {
-        return NoteResponse.of(service.create(me.id(), subjectId, req.content()));
+        return view(service.create(me.id(), subjectId, req.content()));
     }
 
     @PutMapping("/api/notes/{noteId}")
     public NoteResponse update(@AuthenticationPrincipal AuthUser me, @PathVariable Long noteId,
             @Valid @RequestBody NoteRequest req) {
-        return NoteResponse.of(service.update(me.id(), noteId, req.content()));
+        return view(service.update(me.id(), noteId, req.content()));
     }
 
     @DeleteMapping("/api/notes/{noteId}")
@@ -75,10 +80,17 @@ public class NoteController {
         service.delete(me.id(), noteId);
     }
 
-    /** mode=AI: 본인 키 → 서비스 기본 AI(한도·꺼짐이면 선택지 응답). mode=RULE: AI 없이 규칙으로 */
-    @PostMapping("/api/subjects/{subjectId}/notes/analyze")
-    public Analysis analyze(@AuthenticationPrincipal AuthUser me, @PathVariable Long subjectId,
+    /** mode=AI: 본인 키 → 서비스 기본 AI(한도·꺼짐이면 선택지 응답). mode=RULE: AI 없이 규칙으로(직접 입력의 제안값) */
+    @PostMapping("/api/notes/{noteId}/analyze")
+    public NoteResponse analyze(@AuthenticationPrincipal AuthUser me, @PathVariable Long noteId,
             @Valid @RequestBody AnalyzeRequest req) {
-        return service.analyze(me.id(), subjectId, req.mode());
+        return view(service.analyze(me.id(), noteId, req.mode()));
+    }
+
+    /** 사용자가 확인·수정한 값으로 범위 항목을 바꾼다(새 항목은 AI 제안이면 출처 AI) */
+    @PostMapping("/api/notes/{noteId}/confirm")
+    public NoteResponse confirm(@AuthenticationPrincipal AuthUser me, @PathVariable Long noteId,
+            @RequestBody Confirmation req) {
+        return view(service.confirm(me.id(), noteId, req));
     }
 }

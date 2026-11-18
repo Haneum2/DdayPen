@@ -139,6 +139,59 @@ public class SubjectService {
         exam.getScopeItems().addAll(next);
     }
 
+    /** 확인한 분석 결과를 반영할 때: 기존 항목 중요도 바꾸기 */
+    public record ImportanceChange(Long scopeItemId, Importance importance, ScopeSource source) {
+    }
+
+    /** 확인한 분석 결과를 반영할 때: 새 항목(분량 보통, 범위 끝에 붙인다) */
+    public record NewScopeItem(String name, Importance importance, ScopeSource source) {
+    }
+
+    /**
+     * 사용자가 확인한 메모 분석 결과를 범위 항목에 반영한다. 이 시험의 항목이 아니면 400.
+     * 같은 이름(띄어쓰기·대소문자 무시)의 항목이 이미 있으면 새로 만들지 않고 중요도만 바꾼다.
+     */
+    @Transactional
+    public Subject applyConfirmedAnalysis(Long userId, Long subjectId, List<ImportanceChange> changes,
+            List<NewScopeItem> additions) {
+        Subject subject = find(userId, subjectId);
+        Exam exam = subject.getExam();
+        if (exam == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NO_EXAM", "시험 정보를 먼저 넣어 주세요.");
+        }
+        List<ScopeItem> items = exam.getScopeItems();
+        for (ImportanceChange c : changes) {
+            ScopeItem item = items.stream().filter(i -> i.getId().equals(c.scopeItemId())).findFirst()
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "SCOPE_ITEM_NOT_FOUND", "범위 항목을 찾을 수 없어요."));
+            setImportance(item, c.importance(), c.source());
+        }
+        for (NewScopeItem n : additions) {
+            String name = n.name().trim();
+            java.util.Optional<ScopeItem> same = items.stream().filter(i -> flat(i.getName()).equals(flat(name))).findFirst();
+            if (same.isPresent()) {
+                setImportance(same.get(), n.importance(), n.source());
+                continue;
+            }
+            if (items.size() >= 50) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "TOO_MANY_SCOPE_ITEMS", "범위 항목은 50개까지 넣을 수 있어요.");
+            }
+            ScopeItem created = new ScopeItem(exam);
+            created.update(name, n.importance(), Volume.NORMAL, items.size(), n.source());
+            items.add(created);
+        }
+        return subject;
+    }
+
+    private static void setImportance(ScopeItem item, Importance importance, ScopeSource source) {
+        if (item.getImportance() != importance) {
+            item.update(item.getName(), importance, item.getVolume(), item.getPosition(), source);
+        }
+    }
+
+    private static String flat(String s) {
+        return s.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
     private Subject find(Long userId, Long subjectId) {
         return subjects.findByIdAndUserId(subjectId, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SUBJECT_NOT_FOUND", "과목을 찾을 수 없어요."));

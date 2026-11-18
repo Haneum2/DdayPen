@@ -19,12 +19,21 @@ public final class RuleMemoAnalyzer {
     public record Item(Long id, String name) {
     }
 
-    /** 표현 사전(ddaypen.memo-rules.*). 띄어쓰기는 무시하고 비교한다 */
-    public record Dictionary(List<String> emphasis, List<String> exclusion, List<String> uncertain) {
+    /** 표현 사전(ddaypen.memo-rules.*). 띄어쓰기는 무시하고 비교한다. formats: 출제 형태별 표현 */
+    public record Dictionary(List<String> emphasis, List<String> exclusion, List<String> uncertain,
+            Map<MemoAnalysis.Format, List<String>> formats) {
+
+        public Dictionary(List<String> emphasis, List<String> exclusion, List<String> uncertain) {
+            this(emphasis, exclusion, uncertain, Map.of());
+        }
     }
 
-    /** note: 사용자가 직접 봐야 하는 이유(없으면 null) */
-    public record Finding(Long scopeItemId, String name, Importance importance, List<String> evidence, String note) {
+    /**
+     * examFormat: 같은 문장에 출제 형태 표현이 하나뿐이면 그 형태, 여러 개면 확실하지 않음, 없으면 null.
+     * note: 사용자가 직접 봐야 하는 이유(없으면 null)
+     */
+    public record Finding(Long scopeItemId, String name, Importance importance, MemoAnalysis.Format examFormat,
+            List<String> evidence, String note) {
     }
 
     /** unlinked: 강조 표현이 있지만 범위 항목 이름이 없는 문장(항목을 만들지 않고 보여 주기만 한다) */
@@ -41,6 +50,7 @@ public final class RuleMemoAnalyzer {
     public static Result analyze(String memo, List<Item> items, Dictionary dict) {
         Map<Item, List<String>> evidence = new LinkedHashMap<>();
         Map<Item, Set<Signal>> signals = new LinkedHashMap<>();
+        Map<Item, Set<MemoAnalysis.Format>> formats = new LinkedHashMap<>();
         List<String> unlinked = new ArrayList<>();
 
         for (String sentence : sentences(memo)) {
@@ -58,6 +68,12 @@ public final class RuleMemoAnalyzer {
                         ev.add(sentence);
                     }
                     signals.computeIfAbsent(item, k -> new LinkedHashSet<>()).add(signal);
+                    Set<MemoAnalysis.Format> fs = formats.computeIfAbsent(item, k -> new LinkedHashSet<>());
+                    dict.formats().forEach((format, words) -> {
+                        if (has(flat, words)) {
+                            fs.add(format);
+                        }
+                    });
                 }
             }
             if (!linked && signal == Signal.EMPHASIS) {
@@ -84,7 +100,9 @@ public final class RuleMemoAnalyzer {
             } else {
                 importance = Importance.NORMAL;
             }
-            findings.add(new Finding(item.id(), item.name(), importance, List.copyOf(evidence.get(item)), note));
+            Set<MemoAnalysis.Format> fs = formats.get(item);
+            MemoAnalysis.Format format = fs.isEmpty() ? null : fs.size() == 1 ? fs.iterator().next() : MemoAnalysis.Format.UNSURE;
+            findings.add(new Finding(item.id(), item.name(), importance, format, List.copyOf(evidence.get(item)), note));
         }
         return new Result(findings, unlinked);
     }

@@ -11,11 +11,15 @@ public interface AiProvider {
         GEMINI
     }
 
-    /** system: 지시문, user: 입력. maxTokens: 출력 상한 */
-    record Request(String system, String user, long maxTokens) {
+    /** system: 지시문, user: 입력. maxTokens: 출력 상한. json: JSON만 받기(지원하는 공급자는 응답 형식을 강제) */
+    record Request(String system, String user, long maxTokens, boolean json) {
+
+        public Request(String system, String user, long maxTokens) {
+            this(system, user, maxTokens, false);
+        }
 
         Request withUser(String newUser) {
-            return new Request(system, newUser, maxTokens);
+            return new Request(system, newUser, maxTokens, json);
         }
 
         @Override

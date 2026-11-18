@@ -1,0 +1,15 @@
+과목: {{subject}}
+과목에 설정한 시험 형태: {{examFormat}}
+
+범위 항목 목록(scopeItemId: 이름):
+{{scopeItems}}
+
+메모(<<< 와 >>> 사이가 메모 원문이다):
+<<<
+{{memo}}
+>>>
+
+아래 형식의 JSON 하나로 답한다. 메모에서 언급되지 않은 항목은 넣지 않는다. 해당하는 것이 없으면 빈 배열로 둔다.
+{"items":[{"scopeItemId":숫자 또는 null,"newName":문자열 또는 null,"importance":"HIGH|NORMAL|UNSURE","examFormat":"MULTIPLE_CHOICE|SHORT_ANSWER|ESSAY|CALCULATION|PROOF|UNSURE" 또는 null,"evidence":["메모 문장 그대로"]}],
+ "cautions":[{"text":"주의사항","evidence":["메모 문장 그대로"]}],
+ "questions":["학생에게 확인할 질문"]}

@@ -81,4 +81,14 @@ class RuleMemoAnalyzerTest {
         assertThat(find(r, 11).importance()).isEqualTo(Importance.HIGH);
         assertThat(RuleMemoAnalyzer.analyze("3장 꼭", ITEMS, custom).findings().get(0).importance()).isEqualTo(Importance.NORMAL);
     }
+
+    @Test
+    void 같은_문장의_출제_형태_표현을_찾고_섞이면_확실하지_않음() {
+        Dictionary dict = new Dictionary(DICT.emphasis(), DICT.exclusion(), DICT.uncertain(),
+                java.util.Map.of(MemoAnalysis.Format.ESSAY, List.of("서술형"), MemoAnalysis.Format.MULTIPLE_CHOICE, List.of("객관식")));
+        Result r = RuleMemoAnalyzer.analyze("3장 서술형으로 나옴. 4장은 객관식. 4장 서술형도 있음", ITEMS, dict);
+        assertThat(find(r, 11).examFormat()).isEqualTo(MemoAnalysis.Format.ESSAY);
+        assertThat(find(r, 12).examFormat()).isEqualTo(MemoAnalysis.Format.UNSURE);
+        assertThat(RuleMemoAnalyzer.analyze("3장 중요", ITEMS, dict).findings().get(0).examFormat()).isNull();
+    }
 }

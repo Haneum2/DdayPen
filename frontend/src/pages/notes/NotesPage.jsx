@@ -1,5 +1,5 @@
-// 메모(F4)와 분석(F5의 첫 형태): 과목별 메모 → AI 또는 규칙으로 분석 → 사용자가 확인해 범위 항목 중요도에 반영.
-// 분석 결과는 확인하기 전에는 어디에도 반영되지 않는다.
+// 메모(F4)와 메모별 분석(F5): 메모 작성 → AI로 분석(또는 AI 없이 직접 정하기) → 근거와 함께 확인·수정 → 범위 항목에 반영.
+// 분석 결과는 확인하기 전에는 범위 항목·일정에 반영되지 않는다.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client.js'
@@ -13,15 +13,193 @@ import '../planner/planner.css'
 import './notes.css'
 
 const errorText = (e) => e.data?.message ?? '잠시 후 다시 시도해 주세요.'
-const MODE_LABEL = { AI: 'AI 분석', RULE: '규칙 분석' }
+const FORMATS = {
+  MULTIPLE_CHOICE: '객관식',
+  SHORT_ANSWER: '단답형',
+  ESSAY: '서술형',
+  CALCULATION: '계산',
+  PROOF: '증명',
+  UNSURE: '형태 확실하지 않음',
+}
+const STATUS = { NONE: '분석 전', ANALYZED: '확인 필요', CONFIRMED: '확인됨' }
 
-function NoteItem({ note, onSave, onDelete }) {
+/** 분석 결과 확인: 모든 범위 항목의 중요도를 정하고(제안값을 미리 채움), 새 항목을 고르거나 직접 더한다 */
+function Review({ note, subject, onConfirmed, onClose }) {
+  const analysis = note.analysis
+  const suggestionOf = (id) => analysis.items.find((i) => i.scopeItemId === id)
+  const [chosen, setChosen] = useState(() =>
+    Object.fromEntries(subject.exam.scopeItems.map((i) => [i.id, suggestionOf(i.id)?.importance ?? i.importance])),
+  )
+  const [proposals, setProposals] = useState(() =>
+    analysis.items.filter((i) => i.newName).map((i, n) => ({ key: n, name: i.newName, importance: i.importance, add: true, item: i })),
+  )
+  const [manual, setManual] = useState([])
+  const [manualName, setManualName] = useState('')
+  const [message, setMessage] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const isAi = note.analysisMode === 'AI'
+
+  async function confirm() {
+    const items = subject.exam.scopeItems
+      .filter((i) => chosen[i.id] !== i.importance)
+      .map((i) => ({ scopeItemId: i.id, importance: chosen[i.id] }))
+    const newItems = [
+      ...proposals.filter((p) => p.add && p.name.trim()).map((p) => ({ name: p.name.trim(), importance: p.importance, fromAnalysis: true })),
+      ...manual.map((m) => ({ name: m.name, importance: m.importance, fromAnalysis: false })),
+    ]
+    setBusy(true)
+    try {
+      const saved = await api(`/notes/${note.id}/confirm`, { method: 'POST', body: { items, newItems } })
+      onConfirmed(saved)
+    } catch (e) {
+      setMessage({ error: true, text: errorText(e) })
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="analysis" aria-label="분석 결과 확인">
+      <h3 className="planner__h2">{isAi ? 'AI 분석 결과' : '직접 입력'} · 확인하고 반영해 주세요</h3>
+      <p className="planner__hint">
+        {isAi
+          ? '메모의 근거 문장과 함께 보여 드려요. 확인하기 전에는 범위 항목과 일정이 바뀌지 않아요.'
+          : '규칙이 메모에서 찾은 제안을 미리 채웠어요. 범위와 중요도를 직접 정해 주세요.'}
+      </p>
+
+      {analysis.questions.length > 0 && (
+        <div className="analysis__questions" role="note" aria-label="확인이 필요한 점">
+          <strong>확인이 필요해요</strong>
+          <ul>
+            {analysis.questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ul className="analysis__list">
+        {subject.exam.scopeItems.map((i) => {
+          const s = suggestionOf(i.id)
+          return (
+            <li key={i.id} className={`analysis__item ${s ? 'analysis__item--suggested' : ''}`}>
+              <ChoiceGroup
+                legend={`${i.name} 중요도`}
+                name={`imp-${note.id}-${i.id}`}
+                options={IMPORTANCES}
+                value={chosen[i.id]}
+                onChange={(v) => setChosen({ ...chosen, [i.id]: v })}
+                hint={s ? `지금 ${labelOf(IMPORTANCES, i.importance)} → 제안 ${labelOf(IMPORTANCES, s.importance)}` : `지금 ${labelOf(IMPORTANCES, i.importance)}`}
+              />
+              {s?.examFormat && <p className="analysis__format">출제 형태: {FORMATS[s.examFormat]}</p>}
+              {s?.note && <p className="analysis__note">{s.note}</p>}
+              {s && (
+                <ul className="analysis__evidence" aria-label={`${i.name} 근거`}>
+                  {s.evidence.map((e) => (
+                    <li key={e}>“{e}”</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+
+      {proposals.length > 0 && (
+        <div className="analysis__new">
+          <h4 className="analysis__h4">메모에 나온 새 범위 항목 (AI 제안)</h4>
+          {proposals.map((p) => (
+            <div key={p.key} className="analysis__item">
+              <Checkbox
+                checked={p.add}
+                onChange={(e) => setProposals(proposals.map((x) => (x.key === p.key ? { ...x, add: e.target.checked } : x)))}
+                label={`${p.name} 추가`}
+              />
+              <TextInput
+                label="항목 이름"
+                value={p.name}
+                maxLength={50}
+                onChange={(e) => setProposals(proposals.map((x) => (x.key === p.key ? { ...x, name: e.target.value } : x)))}
+              />
+              <ChoiceGroup
+                legend={`${p.name} 중요도`}
+                name={`new-${note.id}-${p.key}`}
+                options={IMPORTANCES}
+                value={p.importance}
+                onChange={(v) => setProposals(proposals.map((x) => (x.key === p.key ? { ...x, importance: v } : x)))}
+              />
+              <ul className="analysis__evidence">
+                {p.item.evidence.map((e) => (
+                  <li key={e}>“{e}”</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="analysis__new">
+        <h4 className="analysis__h4">직접 범위 항목 추가</h4>
+        {manual.map((m) => (
+          <p key={m.name}>
+            {m.name} · {labelOf(IMPORTANCES, m.importance)}{' '}
+            <button type="button" className="note__link" onClick={() => setManual(manual.filter((x) => x.name !== m.name))}>
+              빼기
+            </button>
+          </p>
+        ))}
+        <div className="analysis__add">
+          <TextInput label="추가할 항목 이름" value={manualName} maxLength={50} onChange={(e) => setManualName(e.target.value)} />
+          <Button
+            variant="secondary"
+            disabled={!manualName.trim()}
+            onClick={() => {
+              setManual([...manual, { name: manualName.trim(), importance: 'NORMAL' }])
+              setManualName('')
+            }}
+          >
+            + 추가
+          </Button>
+        </div>
+      </div>
+
+      {analysis.cautions.length > 0 && (
+        <div className="analysis__cautions" aria-label="주의사항">
+          <h4 className="analysis__h4">주의사항</h4>
+          <ul>
+            {analysis.cautions.map((c) => (
+              <li key={c.text}>
+                {c.text} <span className="analysis__quote">— “{c.evidence[0]}”</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {message && (
+        <p role="alert" className="subjects__error">
+          {message.text}
+        </p>
+      )}
+      <div className="notes__actions">
+        <Button onClick={confirm} disabled={busy}>
+          확인하고 범위 항목에 반영
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          나중에
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+function NoteItem({ note, ownKey, busy, onSave, onDelete, onAnalyze, onOpen }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(note.content)
   if (editing) {
     return (
       <li className="note">
         <TextInput label="메모 고치기" multiline value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
+        <p className="planner__hint">고치면 이 메모의 분석 결과는 지워져요.</p>
         <div className="note__tools">
           <Button
             onClick={async () => {
@@ -38,9 +216,27 @@ function NoteItem({ note, onSave, onDelete }) {
     )
   }
   return (
-    <li className="note">
+    <li className="note" aria-label={`메모: ${note.content.slice(0, 20)}`}>
       <p className="note__text">{note.content}</p>
+      <p className="note__status">
+        <span className={`note__badge note__badge--${note.analysisStatus.toLowerCase()}`}>{STATUS[note.analysisStatus]}</span>
+        {note.analysisMode && <span>{note.analysisMode === 'AI' ? 'AI 분석' : '직접 입력'}</span>}
+      </p>
       <div className="note__tools">
+        {note.analysisStatus === 'NONE' ? (
+          <>
+            <Button onClick={() => onAnalyze(note, 'AI')} disabled={busy}>
+              {ownKey ? '본인 AI로 분석' : 'AI로 분석'}
+            </Button>
+            <Button variant="secondary" onClick={() => onAnalyze(note, 'RULE')} disabled={busy}>
+              AI 없이 직접 정하기
+            </Button>
+          </>
+        ) : (
+          <Button variant="secondary" onClick={() => onOpen(note)}>
+            {note.analysisStatus === 'ANALYZED' ? '결과 확인하기' : '결과 다시 보기'}
+          </Button>
+        )}
         <button type="button" className="note__link" onClick={() => setEditing(true)}>
           고치기
         </button>
@@ -52,86 +248,6 @@ function NoteItem({ note, onSave, onDelete }) {
   )
 }
 
-/** 분석 결과 확인: 항목마다 반영 여부와 중요도를 고른 뒤 범위 항목에 반영 */
-function AnalysisReview({ analysis, subject, onApplied }) {
-  const [rows, setRows] = useState(() =>
-    analysis.findings.map((f) => ({ ...f, apply: f.importance !== f.currentImportance, chosen: f.importance })),
-  )
-  const [message, setMessage] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const update = (id, patch) => setRows(rows.map((r) => (r.scopeItemId === id ? { ...r, ...patch } : r)))
-
-  async function apply() {
-    const chosen = new Map(rows.filter((r) => r.apply).map((r) => [r.scopeItemId, r.chosen]))
-    const items = subject.exam.scopeItems.map((i) => {
-      const next = chosen.get(i.id)
-      const changed = next && next !== i.importance
-      return { id: i.id, name: i.name, importance: changed ? next : i.importance, volume: i.volume, source: changed ? analysis.mode : i.source }
-    })
-    setBusy(true)
-    try {
-      const saved = await api(`/subjects/${subject.id}/scope-items`, { method: 'PUT', body: { items } })
-      setMessage({ text: '범위 항목에 반영했어요. 플래너에서 "다시 만들기"를 누르면 일정에 적용돼요.' })
-      onApplied(saved)
-    } catch (e) {
-      setMessage({ error: true, text: errorText(e) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="analysis" aria-label="분석 결과">
-      <h3 className="planner__h2">{MODE_LABEL[analysis.mode]} 결과 · 확인하고 반영해 주세요</h3>
-      {rows.length === 0 && <p className="planner__hint">메모에서 범위 항목 이름을 찾지 못했어요.</p>}
-      <ul className="analysis__list">
-        {rows.map((r) => (
-          <li key={r.scopeItemId} className="analysis__item">
-            <Checkbox
-              checked={r.apply}
-              onChange={(e) => update(r.scopeItemId, { apply: e.target.checked })}
-              label={`${r.name}: 지금 ${labelOf(IMPORTANCES, r.currentImportance)} → 제안 ${labelOf(IMPORTANCES, r.importance)}`}
-            />
-            <ChoiceGroup
-              legend={`${r.name} 중요도`}
-              name={`imp-${r.scopeItemId}`}
-              options={IMPORTANCES}
-              value={r.chosen}
-              onChange={(v) => update(r.scopeItemId, { chosen: v, apply: true })}
-            />
-            {r.note && <p className="analysis__note">{r.note}</p>}
-            <ul className="analysis__evidence" aria-label={`${r.name} 근거`}>
-              {r.evidence.map((e) => (
-                <li key={e}>“{e}”</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-      {analysis.unlinked.length > 0 && (
-        <div className="analysis__unlinked">
-          <p className="planner__hint">강조했지만 범위 항목에 없는 내용이에요. 필요하면 과목 화면에서 항목을 추가해 주세요.</p>
-          <ul>
-            {analysis.unlinked.map((s) => (
-              <li key={s}>“{s}”</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {message && (
-        <p role={message.error ? 'alert' : 'status'} className="planner__notice">
-          {message.text}
-        </p>
-      )}
-      {rows.length > 0 && (
-        <Button onClick={apply} disabled={busy || !rows.some((r) => r.apply)}>
-          확인하고 범위 항목에 반영
-        </Button>
-      )}
-    </section>
-  )
-}
-
 export default function NotesPage() {
   const [subjects, setSubjects] = useState(null)
   const [aiStatus, setAiStatus] = useState(null)
@@ -139,7 +255,8 @@ export default function NotesPage() {
   const [notes, setNotes] = useState([])
   const [draft, setDraft] = useState('')
   const [error, setError] = useState(null)
-  const [analysis, setAnalysis] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [reviewId, setReviewId] = useState(null)
   const [limit, setLimit] = useState(null)
   const [busy, setBusy] = useState(false)
   const [toDelete, setToDelete] = useState(null)
@@ -150,7 +267,6 @@ export default function NotesPage() {
   }, [])
 
   const subject = (subjects ?? []).find((s) => s.id === selectedId) ?? (subjects ?? [])[0]
-
   const subjectId = subject?.id
   const loadNotes = useCallback((id) => api(`/subjects/${id}/notes`).then(setNotes, (e) => setError(errorText(e))), [])
   useEffect(() => {
@@ -176,10 +292,12 @@ export default function NotesPage() {
     )
   }
 
+  const replaceNote = (saved) => setNotes((list) => list.map((n) => (n.id === saved.id ? saved : n)))
   const select = (id) => {
     setSelectedId(id)
-    setAnalysis(null)
+    setReviewId(null)
     setError(null)
+    setNotice(null)
   }
 
   async function add(e) {
@@ -189,7 +307,6 @@ export default function NotesPage() {
       const saved = await api(`/subjects/${subject.id}/notes`, { method: 'POST', body: { content: draft } })
       setNotes([...notes, saved])
       setDraft('')
-      setAnalysis(null)
     } catch (err) {
       setError(errorText(err))
     }
@@ -197,9 +314,8 @@ export default function NotesPage() {
 
   async function save(id, content) {
     try {
-      const saved = await api(`/notes/${id}`, { method: 'PUT', body: { content } })
-      setNotes(notes.map((n) => (n.id === id ? saved : n)))
-      setAnalysis(null)
+      replaceNote(await api(`/notes/${id}`, { method: 'PUT', body: { content } }))
+      if (reviewId === id) setReviewId(null)
       return true
     } catch (err) {
       setError(errorText(err))
@@ -213,29 +329,39 @@ export default function NotesPage() {
     try {
       await api(`/notes/${note.id}`, { method: 'DELETE' })
       setNotes(notes.filter((n) => n.id !== note.id))
-      setAnalysis(null)
+      if (reviewId === note.id) setReviewId(null)
     } catch (err) {
       setError(errorText(err))
     }
   }
 
-  async function analyze(mode) {
+  async function analyze(note, mode) {
     setBusy(true)
     setError(null)
-    setAnalysis(null)
+    setNotice(null)
     try {
-      setAnalysis(await api(`/subjects/${subject.id}/notes/analyze`, { method: 'POST', body: { mode } }))
+      replaceNote(await api(`/notes/${note.id}/analyze`, { method: 'POST', body: { mode } }))
+      setReviewId(note.id)
     } catch (err) {
       const l = aiLimitOf(err)
-      if (l) setLimit(l)
+      if (l) setLimit({ ...l, noteId: note.id })
       else setError(errorText(err))
     } finally {
       setBusy(false)
     }
   }
 
+  async function confirmed(saved) {
+    replaceNote(saved)
+    setReviewId(null)
+    const fresh = await api(`/subjects/${subject.id}`).catch(() => null)
+    if (fresh) setSubjects((list) => list.map((s) => (s.id === fresh.id ? fresh : s)))
+    setNotice('범위 항목에 반영했어요. 플래너에서 "다시 만들기"를 누르면 일정에 적용돼요.')
+  }
+
   const ownKey = aiStatus?.ownKey
   const scopeItems = subject.exam?.scopeItems ?? []
+  const reviewing = notes.find((n) => n.id === reviewId && n.analysis)
 
   return (
     <main className="dp-page notes">
@@ -248,14 +374,57 @@ export default function NotesPage() {
         ))}
       </div>
 
+      {!ownKey && (
+        <ul className="notes__notice" aria-label="AI 안내">
+          <li>{SERVICE_AI_NOTICE}</li>
+          <li>{MASKING_NOTICE}</li>
+          <li>
+            {SENSITIVE_NOTICE} <Link to="/settings#ai">본인 AI 연동하기 ›</Link>
+          </li>
+        </ul>
+      )}
+      {scopeItems.length === 0 && (
+        <p className="planner__hint">
+          분석하려면 시험 범위를 항목으로 나눠야 해요. <Link to={`/subjects/${subject.id}/edit`}>범위 항목 나누기 ›</Link>
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="subjects__error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="planner__notice">
+          {notice}
+        </p>
+      )}
+
       <section aria-label={`${subject.name} 메모`}>
         <h2 className="planner__h2">교수님·선생님 말씀</h2>
         {notes.length === 0 && <p className="planner__hint">아직 메모가 없어요. 수업에서 강조한 내용을 적어 두세요.</p>}
         <ul className="notes__list">
           {notes.map((n) => (
-            <NoteItem key={n.id} note={n} onSave={save} onDelete={setToDelete} />
+            <NoteItem
+              key={n.id}
+              note={n}
+              ownKey={ownKey}
+              busy={busy || scopeItems.length === 0}
+              onSave={save}
+              onDelete={setToDelete}
+              onAnalyze={analyze}
+              onOpen={(note) => setReviewId(note.id)}
+            />
           ))}
         </ul>
+        {reviewing && scopeItems.length > 0 && (
+          <Review
+            key={`${reviewing.id}-${reviewing.analyzedAt}`}
+            note={reviewing}
+            subject={subject}
+            onConfirmed={confirmed}
+            onClose={() => setReviewId(null)}
+          />
+        )}
         <form onSubmit={add} noValidate>
           <TextInput
             label="새 메모"
@@ -263,7 +432,7 @@ export default function NotesPage() {
             value={draft}
             maxLength={2000}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="예: 3장은 꼭 나온다고 하심. 5장은 이번 시험 범위 아님."
+            placeholder="예: 3장은 서술형으로 꼭 나온다고 하심. 5장은 이번 시험 범위 아님."
           />
           <Button type="submit" variant="secondary" disabled={!draft.trim()}>
             메모 추가
@@ -271,49 +440,14 @@ export default function NotesPage() {
         </form>
       </section>
 
-      <section className="notes__analyze" aria-label="메모 분석">
-        <h2 className="planner__h2">메모 분석</h2>
-        {scopeItems.length === 0 ? (
-          <p className="planner__hint">
-            분석하려면 시험 범위를 항목으로 나눠야 해요. <Link to={`/subjects/${subject.id}/edit`}>범위 항목 나누기 ›</Link>
-          </p>
-        ) : (
-          <>
-            {!ownKey && (
-              <ul className="notes__notice" aria-label="AI 안내">
-                <li>{SERVICE_AI_NOTICE}</li>
-                <li>{MASKING_NOTICE}</li>
-                <li>
-                  {SENSITIVE_NOTICE} <Link to="/settings#ai">본인 AI 연동하기 ›</Link>
-                </li>
-              </ul>
-            )}
-            <div className="notes__actions">
-              <Button onClick={() => analyze('AI')} disabled={busy || notes.length === 0}>
-                {ownKey ? '본인 AI로 분석' : 'AI로 분석'}
-              </Button>
-              <Button variant="secondary" onClick={() => analyze('RULE')} disabled={busy || notes.length === 0}>
-                AI 없이 규칙으로 분석
-              </Button>
-            </div>
-          </>
-        )}
-        {error && (
-          <p role="alert" className="subjects__error">
-            {error}
-          </p>
-        )}
-        {analysis && (
-          <AnalysisReview
-            key={`${analysis.mode}-${subject.id}`}
-            analysis={analysis}
-            subject={subject}
-            onApplied={(saved) => setSubjects(subjects.map((s) => (s.id === saved.id ? saved : s)))}
-          />
-        )}
-      </section>
-
-      <AiLimitDialog limit={limit} onClose={() => setLimit(null)} onContinueWithoutAi={() => analyze('RULE')} />
+      <AiLimitDialog
+        limit={limit}
+        onClose={() => setLimit(null)}
+        onContinueWithoutAi={() => {
+          const note = notes.find((n) => n.id === limit?.noteId)
+          if (note) analyze(note, 'RULE') // 한도·예산 소진: 사용자가 범위·중요도를 직접 정하는 화면으로
+        }}
+      />
       <Dialog
         open={Boolean(toDelete)}
         title="메모를 지울까요?"
@@ -327,7 +461,7 @@ export default function NotesPage() {
           </>
         }
       >
-        <p>지운 메모는 되돌릴 수 없어요.</p>
+        <p>지운 메모는 되돌릴 수 없어요. 이미 반영한 범위 항목은 그대로예요.</p>
       </Dialog>
     </main>
   )
