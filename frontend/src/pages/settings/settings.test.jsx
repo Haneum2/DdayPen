@@ -156,7 +156,12 @@ test('AI 연동: 요금 안내를 보여 주고, 키를 확인해 연동하면 �
   expect(box).toHaveTextContent('본인 API 요금은 본인 계정에 부과돼요.')
   expect(box).toHaveTextContent('메모 분석 1/20회')
   expect(box).toHaveTextContent('공급자 정책에 따라 처리될 수 있어요') // 서비스 기본 AI(무료 티어) 안내
-  expect(box).toHaveTextContent('AI 없이 규칙으로 분석하거나 본인 AI 키를 쓰세요')
+  expect(box).toHaveTextContent('규칙으로 분석하거나 "내 AI에 물어보기"를 쓰세요')
+  expect(box).toHaveTextContent('API 키가 필요 없고 무료 AI 한도를 쓰지 않아요')
+  // API 키 등록은 접어 둔 "고급" 영역에 있다
+  const advanced = input.closest('details')
+  expect(advanced).not.toHaveAttribute('open')
+  expect(within(advanced).getByText('고급: 본인 API 키 연결')).toBeInTheDocument()
 
   expect(input).toHaveAttribute('type', 'password')
   fireEvent.change(input, { target: { value: 'sk-ant-api03-secret-000000000000-a1b2' } })

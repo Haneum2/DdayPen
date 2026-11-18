@@ -361,33 +361,53 @@ function AiBox() {
   const own = status.ownKey
   return (
     <Box title="AI 연동" anchor="ai">
+      <h3 className="settings-ai__h">서비스 무료 AI</h3>
       <ul className="settings-ai__notes" aria-label="서비스 기본 AI 안내">
         <li>{SERVICE_AI_NOTICE}</li>
         <li>{MASKING_NOTICE}</li>
         <li>{SENSITIVE_NOTICE}</li>
       </ul>
-      <ul className="settings-ai__notes" aria-label="본인 AI 안내">
-        <li>본인 Claude API 키를 연결하면 무료 한도 없이 AI 기능을 쓸 수 있어요. 본인 키로 보낸 내용은 Anthropic 정책을 따라요.</li>
-        <li>
-          <strong>API 키가 필요하며 구독 요금과 별도일 수 있어요.</strong> Claude 채팅 구독만으로는 API 키가 없을 수 있어요.
-        </li>
-        <li>
-          <strong>본인 API 요금은 본인 계정에 부과돼요.</strong>
-        </li>
+      {!own && (
+        <>
+          <p className="settings-ai__usage">
+            무료 AI 오늘 사용:{' '}
+            {status.usage.map((u) => `${FEATURE_LABELS[u.feature] ?? u.feature} ${u.used}/${u.limit}회`).join(' · ')}
+          </p>
+          {!status.serviceAvailable && (
+            <p className="settings-ai__usage">지금은 무료 AI를 쓸 수 없어요. 내 AI에 물어보거나 규칙으로 분석할 수 있어요.</p>
+          )}
+          {status.budgetExhausted && <p className="settings-ai__usage">이번 달 무료 AI 사용량이 모두 소진됐어요.</p>}
+        </>
+      )}
+
+      <h3 className="settings-ai__h">내 AI에 물어보기</h3>
+      <ul className="settings-ai__notes" aria-label="내 AI에 물어보기 안내">
+        <li>메모 화면에서 프롬프트를 복사해 평소 쓰는 AI 채팅 앱(ChatGPT·Claude·Gemini 등)에 붙여 넣고, 답을 다시 붙여 넣어요.</li>
+        <li>API 키가 필요 없고 무료 AI 한도를 쓰지 않아요. 내용은 내가 고른 AI 서비스의 정책을 따라요.</li>
       </ul>
 
-      {own ? (
-        <>
-          <p className="settings-ai__key">
-            연동됨 · Claude 키 <span className="settings-ai__mask">••••{own.last4}</span>
-            <span className="settings-ai__date"> ({own.createdAt.slice(0, 10)} 등록)</span>
-          </p>
-          <Button variant="secondary" onClick={() => setConfirmDelete(true)}>
-            연동 해제
-          </Button>
-        </>
-      ) : (
-        <>
+      <details className="settings-ai__advanced" open={Boolean(own)}>
+        <summary>고급: 본인 API 키 연결</summary>
+        <ul className="settings-ai__notes" aria-label="본인 AI 안내">
+          <li>본인 Claude API 키를 연결하면 무료 한도 없이 AI 기능을 쓸 수 있어요. 본인 키로 보낸 내용은 Anthropic 정책을 따라요.</li>
+          <li>
+            <strong>API 키가 필요하며 구독 요금과 별도일 수 있어요.</strong> Claude 채팅 구독만으로는 API 키가 없을 수 있어요.
+          </li>
+          <li>
+            <strong>본인 API 요금은 본인 계정에 부과돼요.</strong>
+          </li>
+        </ul>
+        {own ? (
+          <>
+            <p className="settings-ai__key">
+              연동됨 · Claude 키 <span className="settings-ai__mask">••••{own.last4}</span>
+              <span className="settings-ai__date"> ({own.createdAt.slice(0, 10)} 등록)</span>
+            </p>
+            <Button variant="secondary" onClick={() => setConfirmDelete(true)}>
+              연동 해제
+            </Button>
+          </>
+        ) : (
           <form onSubmit={register} noValidate>
             <TextInput
               label="Claude API 키"
@@ -401,16 +421,8 @@ function AiBox() {
               확인하고 연동하기
             </Button>
           </form>
-          <p className="settings-ai__usage">
-            무료 AI 오늘 사용:{' '}
-            {status.usage.map((u) => `${FEATURE_LABELS[u.feature] ?? u.feature} ${u.used}/${u.limit}회`).join(' · ')}
-          </p>
-          {!status.serviceAvailable && (
-            <p className="settings-ai__usage">지금은 무료 AI를 쓸 수 없어요. 메모 분석은 AI 없이 규칙으로 할 수 있어요.</p>
-          )}
-          {status.budgetExhausted && <p className="settings-ai__usage">이번 달 무료 AI 사용량이 모두 소진됐어요.</p>}
-        </>
-      )}
+        )}
+      </details>
       <Status message={message} />
 
       <Dialog
@@ -450,7 +462,7 @@ function HelpBox() {
 export default function SettingsPage() {
   const { hash } = useLocation()
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.() // "본인 AI 연동하기"에서 오면 AI 연동 박스로
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.() // 메모 화면의 "AI 연동 설정"에서 오면 AI 연동 박스로
   }, [hash])
 
   return (

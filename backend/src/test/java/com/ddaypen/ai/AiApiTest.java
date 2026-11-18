@@ -57,7 +57,7 @@ class AiApiTest {
     static final String ALICE_KEY = "sk-ant-api03-alice-secret-0000000000-a1b2";
     static final String SECRET_MEMO = "교수님이 3장 서술형 낸다고 하심 - 비밀 메모";
     static final AiProvider.Request REQ = new AiProvider.Request("지시문", SECRET_MEMO, 1000);
-    static final List<String> ALL_OPTIONS = List.of("RETRY_TOMORROW", "CONTINUE_WITHOUT_AI", "CONNECT_OWN_KEY");
+    static final List<String> ALL_OPTIONS = List.of("RETRY_TOMORROW", "ASK_MY_AI", "CONTINUE_WITHOUT_AI");
 
     @Autowired
     MockMvc mvc;

@@ -1,6 +1,6 @@
 // 무료 AI 한도 소진·월 예산 소진·사용 불가 때 세 가지 선택지를 보여 주는 팝업(PRD 섹션 6).
-// 서버는 429/503 응답에 { code, message, options: [RETRY_TOMORROW, CONTINUE_WITHOUT_AI, CONNECT_OWN_KEY] }를 담는다.
-import { useNavigate } from 'react-router-dom'
+// 서버는 429/503 응답에 { code, message, options: [RETRY_TOMORROW, ASK_MY_AI, CONTINUE_WITHOUT_AI] }를 담는다.
+// 기본 선택은 "내 AI에 물어보기"(AI 채팅 앱에 프롬프트를 붙여 넣는 방식). API 키 등록은 설정의 AI 연동 > 고급에 있다.
 import { Dialog } from './pickers.jsx'
 import { Button } from './ui.jsx'
 
@@ -10,9 +10,8 @@ const TITLES = {
   AI_UNAVAILABLE: '지금은 무료 AI를 쓸 수 없어요',
 }
 
-/** limit: aiLimit.js의 aiLimitOf(error) 결과. onContinueWithoutAi: 규칙으로 계속할 때 할 일(예: 직접 입력 화면 열기) */
-export default function AiLimitDialog({ limit, onClose, onContinueWithoutAi }) {
-  const navigate = useNavigate()
+/** limit: aiLimit.js의 aiLimitOf(error) 결과. onAskMyAi: 내 AI에 물어보기 화면 열기. onContinueWithoutAi: 규칙으로 계속할 때 할 일 */
+export default function AiLimitDialog({ limit, onClose, onAskMyAi, onContinueWithoutAi }) {
   const has = (option) => limit?.options.includes(option)
   return (
     <Dialog
@@ -21,8 +20,15 @@ export default function AiLimitDialog({ limit, onClose, onContinueWithoutAi }) {
       onClose={onClose}
       actions={
         <div className="dp-ai-limit__actions">
-          {has('CONNECT_OWN_KEY') && (
-            <Button onClick={() => navigate('/settings#ai')}>본인 AI 연동하기</Button>
+          {has('ASK_MY_AI') && onAskMyAi && (
+            <Button
+              onClick={() => {
+                onAskMyAi()
+                onClose()
+              }}
+            >
+              내 AI에 물어보기
+            </Button>
           )}
           {has('CONTINUE_WITHOUT_AI') && (
             <Button

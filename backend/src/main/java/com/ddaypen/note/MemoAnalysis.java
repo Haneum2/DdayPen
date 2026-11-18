@@ -4,10 +4,10 @@ import com.ddaypen.subject.Importance;
 import java.util.List;
 
 /**
- * 메모 하나의 분석 결과(AI·규칙 공통 구조). 메모에 JSON으로 저장되고, 사용자가 확인하기 전에는 범위 항목·일정에 반영되지 않는다.
+ * 메모 하나의 분석 결과(AI·규칙·내 AI 공통 구조). 메모에 JSON으로 저장되고, 사용자가 확인하기 전에는 범위 항목·일정에 반영되지 않는다.
  *
- * @param items 범위 항목별 판단. 기존 항목은 scopeItemId, 메모에 나왔지만 목록에 없는 항목은 newName(AI만)
- * @param cautions 주의사항(근거 문장이 있는 것만)
+ * @param items 범위 항목별 판단. 기존 항목은 scopeItemId, 메모에 나왔지만 목록에 없는 항목은 newName
+ * @param cautions 주의사항
  * @param questions 메모만으로는 모호해 사용자에게 묻는 말
  */
 public record MemoAnalysis(List<Item> items, List<Caution> cautions, List<String> questions) {
@@ -22,12 +22,24 @@ public record MemoAnalysis(List<Item> items, List<Caution> cautions, List<String
         UNSURE
     }
 
-    /** note: 사용자가 직접 봐야 하는 이유(규칙 분석, 없으면 null) */
+    /**
+     * note: 사용자가 직접 봐야 하는 이유(규칙 분석, 없으면 null).
+     * needsEvidenceCheck: 근거 문장이 메모 원문에서 확인되지 않음(내 AI 결과: 버리지 않고 "근거 확인 필요"로 보여 준다)
+     */
     public record Item(Long scopeItemId, String newName, Importance importance, Format examFormat, List<String> evidence,
-            String note) {
+            String note, boolean needsEvidenceCheck) {
+
+        public Item(Long scopeItemId, String newName, Importance importance, Format examFormat, List<String> evidence,
+                String note) {
+            this(scopeItemId, newName, importance, examFormat, evidence, note, false);
+        }
     }
 
-    public record Caution(String text, List<String> evidence) {
+    public record Caution(String text, List<String> evidence, boolean needsEvidenceCheck) {
+
+        public Caution(String text, List<String> evidence) {
+            this(text, evidence, false);
+        }
     }
 
     public MemoAnalysis {

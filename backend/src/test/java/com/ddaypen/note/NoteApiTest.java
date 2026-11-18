@@ -312,7 +312,8 @@ class NoteApiTest {
             long id = note(MEMO);
             analyze(alice, id, "AI").andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.code").value("AI_UNAVAILABLE"))
-                    .andExpect(jsonPath("$.options[0]").value("CONTINUE_WITHOUT_AI"));
+                    .andExpect(jsonPath("$.options[0]").value("ASK_MY_AI"))
+                    .andExpect(jsonPath("$.options[1]").value("CONTINUE_WITHOUT_AI"));
             call(alice, get("/api/subjects/" + subject + "/notes")).andExpect(jsonPath("$[0].analysisStatus").value("NONE"));
 
             analyze(alice, id, "RULE").andExpect(status().isOk());

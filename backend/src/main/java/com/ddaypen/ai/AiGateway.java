@@ -18,16 +18,16 @@ import org.springframework.stereotype.Service;
 
 /**
  * 모든 AI 호출의 단일 진입점. 우선순위: (1) 사용자 본인 키 → (2) 켜져 있고 한도가 남은 서비스 기본 AI →
- * (3) 둘 다 안 되면 선택지 응답(내일 다시 / AI 없이 규칙으로 / 본인 AI 연동)을 던져 화면이 규칙 기반으로 이어 가게 한다.
+ * (3) 둘 다 안 되면 선택지 응답(내일 다시 / 내 AI에 물어보기 / AI 없이 규칙으로)을 던져 화면이 규칙 기반으로 이어 가게 한다.
  * 규칙 기반 일정 로직은 이 클래스를 쓰지 않으므로 AI가 막혀도 계속 동작한다.
  */
 @Service
 public class AiGateway {
 
     /** 한도 소진 때 프론트가 보여 줄 선택지(PRD 섹션 6) */
-    public static final List<String> LIMIT_OPTIONS = List.of("RETRY_TOMORROW", "CONTINUE_WITHOUT_AI", "CONNECT_OWN_KEY");
+    public static final List<String> LIMIT_OPTIONS = List.of("RETRY_TOMORROW", "ASK_MY_AI", "CONTINUE_WITHOUT_AI");
     /** 서비스 기본 AI가 꺼져 있을 때: 기다려도 소용없으니 "내일 다시"는 뺀다 */
-    public static final List<String> OFF_OPTIONS = List.of("CONTINUE_WITHOUT_AI", "CONNECT_OWN_KEY");
+    public static final List<String> OFF_OPTIONS = List.of("ASK_MY_AI", "CONTINUE_WITHOUT_AI");
     /** 공급자 오류 등: 규칙으로 이어 가기만 */
     public static final List<String> FAIL_OPTIONS = List.of("CONTINUE_WITHOUT_AI");
 

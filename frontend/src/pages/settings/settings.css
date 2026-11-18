@@ -125,3 +125,19 @@
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
 }
+
+.settings-ai__h {
+  font-family: var(--font-hand);
+  font-size: var(--text-hand-md);
+  margin: var(--space-3) 0 var(--space-1);
+}
+.settings-ai__advanced {
+  margin-top: var(--space-3);
+}
+.settings-ai__advanced > summary {
+  min-height: var(--touch-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}

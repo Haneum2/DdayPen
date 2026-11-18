@@ -3,4 +3,6 @@
 export const SERVICE_AI_NOTICE =
   '서비스 기본 AI(Google Gemini 무료 티어)에 보내는 내용은 공급자 정책에 따라 처리될 수 있어요. 제품 개선에 쓰이거나 사람이 검토할 수 있어요.'
 export const MASKING_NOTICE = '전화번호·이메일·주민등록번호 형태는 가린 뒤 보내요.'
-export const SENSITIVE_NOTICE = '민감한 내용이 있다면 AI 없이 규칙으로 분석하거나 본인 AI 키를 쓰세요.'
+export const SENSITIVE_NOTICE = '민감한 내용이 있다면 규칙으로 분석하거나 "내 AI에 물어보기"를 쓰세요.'
+// 내 AI에 물어보기: 프롬프트를 복사하기 전에 보여 준다(초안, 처리방침과 맞추는 것은 PRD 오픈 이슈)
+export const MY_AI_NOTICE = '이 내용은 내가 고른 AI 서비스로 직접 전달됩니다. 민감한 개인정보는 지우세요.'

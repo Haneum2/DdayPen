@@ -1,4 +1,4 @@
-// 메모(F4)와 메모별 분석(F5): 메모 작성 → AI로 분석(또는 AI 없이 직접 정하기) → 근거와 함께 확인·수정 → 범위 항목에 반영.
+// 메모(F4)와 메모별 분석(F5): 메모 작성 → 분석(서비스 AI / 내 AI에 물어보기 / 규칙) → 근거와 함께 확인·수정 → 범위 항목에 반영.
 // 분석 결과는 확인하기 전에는 범위 항목·일정에 반영되지 않는다.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { aiLimitOf } from '../../components/aiLimit.js'
 import { MASKING_NOTICE, SENSITIVE_NOTICE, SERVICE_AI_NOTICE } from '../../components/aiNotice.js'
 import { Dialog } from '../../components/pickers.jsx'
 import { Button, Checkbox, ChoiceGroup, SubjectTag, TextInput } from '../../components/ui.jsx'
+import AskMyAi from './AskMyAi.jsx'
 import { IMPORTANCES, labelOf } from '../subjects/subjectForm.js'
 import '../planner/planner.css'
 import './notes.css'
@@ -22,6 +23,13 @@ const FORMATS = {
   UNSURE: '형태 확실하지 않음',
 }
 const STATUS = { NONE: '분석 전', ANALYZED: '확인 필요', CONFIRMED: '확인됨' }
+const MODES = { AI: 'AI 분석', RULE: '규칙 분석', MY_AI: '내 AI' }
+const TITLES = { AI: 'AI 분석 결과', RULE: '직접 입력', MY_AI: '내 AI 답' }
+const CHECK_EVIDENCE = '근거 확인 필요: 메모에서 이 문장을 찾지 못했어요'
+
+function EvidenceCheck({ show }) {
+  return show ? <p className="analysis__check">{CHECK_EVIDENCE}</p> : null
+}
 
 /** 분석 결과 확인: 모든 범위 항목의 중요도를 정하고(제안값을 미리 채움), 새 항목을 고르거나 직접 더한다 */
 function Review({ note, subject, onConfirmed, onClose }) {
@@ -31,13 +39,15 @@ function Review({ note, subject, onConfirmed, onClose }) {
     Object.fromEntries(subject.exam.scopeItems.map((i) => [i.id, suggestionOf(i.id)?.importance ?? i.importance])),
   )
   const [proposals, setProposals] = useState(() =>
-    analysis.items.filter((i) => i.newName).map((i, n) => ({ key: n, name: i.newName, importance: i.importance, add: true, item: i })),
+    analysis.items
+        .filter((i) => i.newName)
+        .map((i, n) => ({ key: n, name: i.newName, importance: i.importance, add: !i.needsEvidenceCheck, item: i })),
   )
   const [manual, setManual] = useState([])
   const [manualName, setManualName] = useState('')
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
-  const isAi = note.analysisMode === 'AI'
+  const isRule = note.analysisMode === 'RULE'
 
   async function confirm() {
     const items = subject.exam.scopeItems
@@ -59,11 +69,11 @@ function Review({ note, subject, onConfirmed, onClose }) {
 
   return (
     <section className="analysis" aria-label="분석 결과 확인">
-      <h3 className="planner__h2">{isAi ? 'AI 분석 결과' : '직접 입력'} · 확인하고 반영해 주세요</h3>
+      <h3 className="planner__h2">{TITLES[note.analysisMode]} · 확인하고 반영해 주세요</h3>
       <p className="planner__hint">
-        {isAi
-          ? '메모의 근거 문장과 함께 보여 드려요. 확인하기 전에는 범위 항목과 일정이 바뀌지 않아요.'
-          : '규칙이 메모에서 찾은 제안을 미리 채웠어요. 범위와 중요도를 직접 정해 주세요.'}
+        {isRule
+          ? '규칙이 메모에서 찾은 제안을 미리 채웠어요. 범위와 중요도를 직접 정해 주세요.'
+          : '메모의 근거 문장과 함께 보여 드려요. 확인하기 전에는 범위 항목과 일정이 바뀌지 않아요.'}
       </p>
 
       {analysis.questions.length > 0 && (
@@ -92,6 +102,7 @@ function Review({ note, subject, onConfirmed, onClose }) {
               />
               {s?.examFormat && <p className="analysis__format">출제 형태: {FORMATS[s.examFormat]}</p>}
               {s?.note && <p className="analysis__note">{s.note}</p>}
+              <EvidenceCheck show={s?.needsEvidenceCheck} />
               {s && (
                 <ul className="analysis__evidence" aria-label={`${i.name} 근거`}>
                   {s.evidence.map((e) => (
@@ -106,7 +117,7 @@ function Review({ note, subject, onConfirmed, onClose }) {
 
       {proposals.length > 0 && (
         <div className="analysis__new">
-          <h4 className="analysis__h4">메모에 나온 새 범위 항목 (AI 제안)</h4>
+          <h4 className="analysis__h4">메모에 나온 새 범위 항목 ({note.analysisMode === 'MY_AI' ? '내 AI' : 'AI'} 제안)</h4>
           {proposals.map((p) => (
             <div key={p.key} className="analysis__item">
               <Checkbox
@@ -127,6 +138,7 @@ function Review({ note, subject, onConfirmed, onClose }) {
                 value={p.importance}
                 onChange={(v) => setProposals(proposals.map((x) => (x.key === p.key ? { ...x, importance: v } : x)))}
               />
+              <EvidenceCheck show={p.item.needsEvidenceCheck} />
               <ul className="analysis__evidence">
                 {p.item.evidence.map((e) => (
                   <li key={e}>“{e}”</li>
@@ -169,6 +181,7 @@ function Review({ note, subject, onConfirmed, onClose }) {
             {analysis.cautions.map((c) => (
               <li key={c.text}>
                 {c.text} <span className="analysis__quote">— “{c.evidence[0]}”</span>
+                {c.needsEvidenceCheck && <span className="analysis__check"> ({CHECK_EVIDENCE})</span>}
               </li>
             ))}
           </ul>
@@ -192,7 +205,7 @@ function Review({ note, subject, onConfirmed, onClose }) {
   )
 }
 
-function NoteItem({ note, ownKey, busy, onSave, onDelete, onAnalyze, onOpen }) {
+function NoteItem({ note, ownKey, serviceReady, busy, onSave, onDelete, onAnalyze, onAskMyAi, onOpen }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(note.content)
   if (editing) {
@@ -220,18 +233,23 @@ function NoteItem({ note, ownKey, busy, onSave, onDelete, onAnalyze, onOpen }) {
       <p className="note__text">{note.content}</p>
       <p className="note__status">
         <span className={`note__badge note__badge--${note.analysisStatus.toLowerCase()}`}>{STATUS[note.analysisStatus]}</span>
-        {note.analysisMode && <span>{note.analysisMode === 'AI' ? 'AI 분석' : '직접 입력'}</span>}
+        {note.analysisMode && <span>{MODES[note.analysisMode]}</span>}
       </p>
       <div className="note__tools">
         {note.analysisStatus === 'NONE' ? (
-          <>
-            <Button onClick={() => onAnalyze(note, 'AI')} disabled={busy}>
-              {ownKey ? '본인 AI로 분석' : 'AI로 분석'}
+          <div className="note__choices" role="group" aria-label="분석 방법">
+            {(ownKey || serviceReady) && (
+              <Button onClick={() => onAnalyze(note, 'AI')} disabled={busy}>
+                {ownKey ? '본인 키 AI로 분석' : '서비스 AI로 분석'}
+              </Button>
+            )}
+            <Button variant={ownKey || serviceReady ? 'secondary' : 'primary'} onClick={() => onAskMyAi(note)} disabled={busy}>
+              내 AI에 물어보기
             </Button>
             <Button variant="secondary" onClick={() => onAnalyze(note, 'RULE')} disabled={busy}>
-              AI 없이 직접 정하기
+              규칙으로 분석
             </Button>
-          </>
+          </div>
         ) : (
           <Button variant="secondary" onClick={() => onOpen(note)}>
             {note.analysisStatus === 'ANALYZED' ? '결과 확인하기' : '결과 다시 보기'}
@@ -257,6 +275,7 @@ export default function NotesPage() {
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [reviewId, setReviewId] = useState(null)
+  const [askId, setAskId] = useState(null)
   const [limit, setLimit] = useState(null)
   const [busy, setBusy] = useState(false)
   const [toDelete, setToDelete] = useState(null)
@@ -296,6 +315,7 @@ export default function NotesPage() {
   const select = (id) => {
     setSelectedId(id)
     setReviewId(null)
+    setAskId(null)
     setError(null)
     setNotice(null)
   }
@@ -341,6 +361,7 @@ export default function NotesPage() {
     setNotice(null)
     try {
       replaceNote(await api(`/notes/${note.id}/analyze`, { method: 'POST', body: { mode } }))
+      setAskId(null)
       setReviewId(note.id)
     } catch (err) {
       const l = aiLimitOf(err)
@@ -359,7 +380,24 @@ export default function NotesPage() {
     setNotice('범위 항목에 반영했어요. 플래너에서 "다시 만들기"를 누르면 일정에 적용돼요.')
   }
 
+  function askMyAi(note) {
+    setError(null)
+    setNotice(null)
+    setReviewId(null)
+    setAskId(note.id)
+  }
+
+  function imported(saved) {
+    replaceNote(saved)
+    setAskId(null)
+    setReviewId(saved.id)
+  }
+
   const ownKey = aiStatus?.ownKey
+  // 서비스 AI는 켜져 있고 오늘 메모 분석 한도가 남았을 때만 고를 수 있다
+  const memoUsage = aiStatus?.usage?.find((u) => u.feature === 'MEMO_ANALYSIS')
+  const serviceReady = Boolean(aiStatus?.serviceAvailable && (!memoUsage || memoUsage.used < memoUsage.limit))
+  const asking = notes.find((n) => n.id === askId)
   const scopeItems = subject.exam?.scopeItems ?? []
   const reviewing = notes.find((n) => n.id === reviewId && n.analysis)
 
@@ -379,7 +417,7 @@ export default function NotesPage() {
           <li>{SERVICE_AI_NOTICE}</li>
           <li>{MASKING_NOTICE}</li>
           <li>
-            {SENSITIVE_NOTICE} <Link to="/settings#ai">본인 AI 연동하기 ›</Link>
+            {SENSITIVE_NOTICE} <Link to="/settings#ai">AI 연동 설정 ›</Link>
           </li>
         </ul>
       )}
@@ -408,14 +446,19 @@ export default function NotesPage() {
               key={n.id}
               note={n}
               ownKey={ownKey}
+              serviceReady={serviceReady}
               busy={busy || scopeItems.length === 0}
               onSave={save}
               onDelete={setToDelete}
               onAnalyze={analyze}
+              onAskMyAi={askMyAi}
               onOpen={(note) => setReviewId(note.id)}
             />
           ))}
         </ul>
+        {asking && scopeItems.length > 0 && (
+          <AskMyAi key={asking.id} note={asking} onImported={imported} onClose={() => setAskId(null)} />
+        )}
         {reviewing && scopeItems.length > 0 && (
           <Review
             key={`${reviewing.id}-${reviewing.analyzedAt}`}
@@ -443,6 +486,10 @@ export default function NotesPage() {
       <AiLimitDialog
         limit={limit}
         onClose={() => setLimit(null)}
+        onAskMyAi={() => {
+          const note = notes.find((n) => n.id === limit?.noteId)
+          if (note) askMyAi(note)
+        }}
         onContinueWithoutAi={() => {
           const note = notes.find((n) => n.id === limit?.noteId)
           if (note) analyze(note, 'RULE') // 한도·예산 소진: 사용자가 범위·중요도를 직접 정하는 화면으로

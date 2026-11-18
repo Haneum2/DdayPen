@@ -50,7 +50,7 @@ class AiUnavailableTest {
             ApiException e = AiApiTest.catchApi(() -> gateway.call(carol, AiFeature.MEMO_ANALYSIS,
                     new AiProvider.Request("s", "u", 100)));
             assertThat(e.getCode()).isEqualTo("AI_UNAVAILABLE");
-            assertThat(e.getExtra().get("options")).isEqualTo(List.of("CONTINUE_WITHOUT_AI", "CONNECT_OWN_KEY"));
+            assertThat(e.getExtra().get("options")).isEqualTo(List.of("ASK_MY_AI", "CONTINUE_WITHOUT_AI"));
             assertThat(gemini.keysUsed).isEmpty();
             assertThat(gateway.serviceAvailable()).isFalse();
         }

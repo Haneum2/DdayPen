@@ -65,7 +65,7 @@ function SubjectCard({ subject, tasks }) {
   )
 }
 
-const SOURCE_LABELS = { AI: ' (AI 분석)', RULE: ' (규칙 분석)' }
+const SOURCE_LABELS = { AI: ' (AI 분석)', RULE: ' (규칙 분석)', MY_AI: ' (내 AI)' }
 
 /** 범위 항목: 일정 계산 단위. 범위 텍스트에서 나눠 만들고 중요도·분량·순서를 고른다. */
 function ScopeItemsEditor({ items, scope, onChange, error }) {
