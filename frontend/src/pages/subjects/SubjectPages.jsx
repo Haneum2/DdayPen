@@ -65,6 +65,8 @@ function SubjectCard({ subject, tasks }) {
   )
 }
 
+const SOURCE_LABELS = { AI: ' (AI 분석)', RULE: ' (규칙 분석)' }
+
 /** 범위 항목: 일정 계산 단위. 범위 텍스트에서 나눠 만들고 중요도·분량·순서를 고른다. */
 function ScopeItemsEditor({ items, scope, onChange, error }) {
   const headingId = useId()
@@ -108,7 +110,7 @@ function ScopeItemsEditor({ items, scope, onChange, error }) {
             <li key={item.key} className="scope-item">
               <div className="scope-item__head">
                 <TextInput
-                  label={`항목 ${i + 1}${item.source === 'AI' ? ' (AI 분석)' : ''}`}
+                  label={`항목 ${i + 1}${SOURCE_LABELS[item.source] ?? ''}`}
                   value={item.name}
                   onChange={(e) => update(item.key, { name: e.target.value })}
                   maxLength={50}

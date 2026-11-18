@@ -18,19 +18,23 @@ public class AiKeyService {
     public record Usage(AiFeature feature, long used, int limit) {
     }
 
-    /** ownKey가 있으면 서비스 한도(usage)는 적용되지 않는다 */
-    public record Status(OwnKey ownKey, boolean serviceAvailable, boolean budgetExhausted, List<Usage> usage) {
+    /**
+     * ownKey가 있으면 서비스 한도(usage)는 적용되지 않는다.
+     * serviceProvider: 서비스 기본 AI 공급자(무료 티어 안내 문구용), serviceAvailable: 지금 부를 수 있는지
+     */
+    public record Status(OwnKey ownKey, AiProvider.Type ownKeyProvider, AiProvider.Type serviceProvider,
+            boolean serviceAvailable, boolean budgetExhausted, List<Usage> usage) {
     }
 
-    private final AiProvider provider;
+    private final AiProviders providers;
     private final AiProperties props;
     private final AiKeyCipher cipher;
     private final UserAiKeyRepository keys;
     private final AiGateway gateway;
 
-    public AiKeyService(AiProvider provider, AiProperties props, AiKeyCipher cipher, UserAiKeyRepository keys,
+    public AiKeyService(AiProviders providers, AiProperties props, AiKeyCipher cipher, UserAiKeyRepository keys,
             AiGateway gateway) {
-        this.provider = provider;
+        this.providers = providers;
         this.props = props;
         this.cipher = cipher;
         this.keys = keys;
@@ -43,7 +47,8 @@ public class AiKeyService {
                 .map(k -> new OwnKey(k.getProvider(), k.getLast4(), k.getCreatedAt())).orElse(null);
         List<Usage> usage = Arrays.stream(AiFeature.values())
                 .map(f -> new Usage(f, gateway.usedToday(userId, f), props.limitOf(f))).toList();
-        return new Status(own, !props.serviceApiKey().isBlank(), gateway.budgetExhausted(), usage);
+        return new Status(own, props.byok().provider(), props.defaultAi().provider(), gateway.serviceAvailable(),
+                gateway.budgetExhausted(), usage);
     }
 
     /** 짧은 확인 호출로 쓸 수 있는 키인지 본 뒤 암호화해 저장한다. 실패하면 저장하지 않는다 */
@@ -53,6 +58,7 @@ public class AiKeyService {
         if (key.length() < 20 || key.length() > 300 || key.chars().anyMatch(Character::isWhitespace)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "AI_KEY_FORMAT", "API 키 형식이 올바르지 않아요. 복사한 키를 그대로 붙여 넣어 주세요.");
         }
+        AiProvider provider = providers.get(props.byok().provider()); // 본인 키는 지금 Claude만
         try {
             provider.verify(key);
         } catch (AiProvider.ProviderException e) {

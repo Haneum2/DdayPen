@@ -44,13 +44,3 @@ export default function AppShell() {
     </div>
   )
 }
-
-/** 아직 만들지 않은 탭 */
-export function PlaceholderPage({ title, children }) {
-  return (
-    <main className="dp-page">
-      <h1 className="dp-title">{title}</h1>
-      <p className="shell__placeholder">{children ?? '다음 단계에서 만들어요.'}</p>
-    </main>
-  )
-}

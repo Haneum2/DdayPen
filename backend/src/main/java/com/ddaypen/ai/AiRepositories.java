@@ -22,6 +22,11 @@ interface AiUsageLogRepository extends JpaRepository<AiUsageLog, Long> {
             + " and l.createdAt >= :from and l.createdAt < :to")
     long countServiceCalls(Long userId, AiFeature feature, Instant from, Instant to);
 
+    /** 서비스 전체 일일·월 상한: 서비스 키로 성공한 호출 수(모든 사용자) */
+    @Query("select count(l) from AiUsageLog l where l.keySource = com.ddaypen.ai.AiUsageLog.KeySource.SERVICE"
+            + " and l.success = true and l.createdAt >= :from and l.createdAt < :to")
+    long countAllServiceCalls(Instant from, Instant to);
+
     /** 월 예산: 서비스 키 호출의 추정 비용 합(모든 사용자) */
     @Query("select coalesce(sum(l.costKrw), 0) from AiUsageLog l"
             + " where l.keySource = com.ddaypen.ai.AiUsageLog.KeySource.SERVICE"

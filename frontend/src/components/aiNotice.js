@@ -1,0 +1,6 @@
+// 서비스 기본 AI(무료 티어) 안내 문구. 초안: 개인정보 처리방침 확정 때 함께 고친다(PRD 오픈 이슈).
+// 설정의 "AI 연동" 박스와 메모 분석 화면이 같은 문구를 쓴다.
+export const SERVICE_AI_NOTICE =
+  '서비스 기본 AI(Google Gemini 무료 티어)에 보내는 내용은 공급자 정책에 따라 처리될 수 있어요. 제품 개선에 쓰이거나 사람이 검토할 수 있어요.'
+export const MASKING_NOTICE = '전화번호·이메일·주민등록번호 형태는 가린 뒤 보내요.'
+export const SENSITIVE_NOTICE = '민감한 내용이 있다면 AI 없이 규칙으로 분석하거나 본인 AI 키를 쓰세요.'

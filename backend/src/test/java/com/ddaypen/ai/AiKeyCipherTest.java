@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ddaypen.common.ApiException;
-import java.math.BigDecimal;
 import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,8 +16,7 @@ class AiKeyCipherTest {
     static final String KEY = "sk-ant-api03-test-key-0000000000-abcd";
 
     static AiKeyCipher cipher(String secret) {
-        return new AiKeyCipher(new AiProperties("", secret, "m", Map.of(), BigDecimal.ONE, BigDecimal.ONE,
-                BigDecimal.ONE, BigDecimal.ONE));
+        return new AiKeyCipher(new AiProperties(secret, null, null, Map.of()));
     }
 
     @Test

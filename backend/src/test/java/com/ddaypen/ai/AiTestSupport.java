@@ -11,21 +11,30 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-/** AI 테스트 공용: 실제 공급자 대신 모의 공급자, 시간을 옮길 수 있는 시계 */
+/** AI 테스트 공용: 실제 공급자 대신 모의 공급자(Gemini·Claude 각각), 시간을 옮길 수 있는 시계 */
 @TestConfiguration
 public class AiTestSupport {
 
-    /** 호출된 키를 기록하고, 토큰 수·실패를 조절할 수 있는 모의 공급자. 네트워크를 쓰지 않는다 */
+    /** 받은 키·요청을 기록하고, 응답·토큰 수·실패를 조절할 수 있는 모의 공급자. 네트워크를 쓰지 않는다 */
     public static class MockAiProvider implements AiProvider {
 
+        private final Type type;
         public final List<String> keysUsed = new ArrayList<>();
+        public final List<Request> requests = new ArrayList<>();
+        public List<String> responses = new ArrayList<>(); // 차례로 돌려줄 응답, 비면 "모의 응답"
         public long inputTokens = 100;
         public long outputTokens = 50;
-        public String failCode; // null이 아니면 complete가 실패
+        public String failCode; // null이 아니면 complete가 실패(RATE_LIMIT = 공급자 429)
         public String verifyFailCode; // null이 아니면 verify가 실패
+
+        public MockAiProvider(Type type) {
+            this.type = type;
+        }
 
         public void reset() {
             keysUsed.clear();
+            requests.clear();
+            responses = new ArrayList<>();
             inputTokens = 100;
             outputTokens = 50;
             failCode = null;
@@ -34,21 +43,23 @@ public class AiTestSupport {
 
         @Override
         public Type type() {
-            return Type.ANTHROPIC;
+            return type;
         }
 
         @Override
         public String model() {
-            return "mock-model";
+            return "mock-" + type.name().toLowerCase();
         }
 
         @Override
         public Result complete(String apiKey, Request request) {
             keysUsed.add(apiKey);
+            requests.add(request);
             if (failCode != null) {
                 throw new ProviderException(failCode, "모의 실패");
             }
-            return new Result("모의 응답", inputTokens, outputTokens);
+            String text = responses.isEmpty() ? "모의 응답" : responses.remove(0);
+            return new Result(text, inputTokens, outputTokens);
         }
 
         @Override
@@ -100,10 +111,22 @@ public class AiTestSupport {
         }
     }
 
+    /** 서비스 기본 AI(무료 티어) 자리 */
+    @Bean
+    MockAiProvider gemini() {
+        return new MockAiProvider(AiProvider.Type.GEMINI);
+    }
+
+    /** 사용자 본인 키 자리 */
+    @Bean
+    MockAiProvider claude() {
+        return new MockAiProvider(AiProvider.Type.ANTHROPIC);
+    }
+
     @Bean
     @Primary
-    MockAiProvider mockAiProvider() {
-        return new MockAiProvider();
+    AiProviders mockProviders(MockAiProvider gemini, MockAiProvider claude) {
+        return new AiProviders(List.of(gemini, claude));
     }
 
     @Bean

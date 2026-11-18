@@ -42,7 +42,8 @@ docs/       PRD 등 문서
 - 일정의 날짜·시간 배분(생성·재조정)은 **AI 없이 규칙 기반 로직**으로 처리한다. AI는 (1) 메모 해석·구조화, (2) 학습 항목 문구와 배치 이유 작성에만 쓴다. (PRD 섹션 6·9)
 - 일정 배분 규칙은 **`docs/schedule-rules.md`(승인됨)**를 따른다. 규칙·계수를 바꾸면 이 문서를 먼저 고친다.
 - 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다. 추가 복습(R14)은 종류 `REVIEW` + 이유 코드 `EXTRA_REVIEW`로 구분하고, 기본 배치가 끝난 뒤 남는 시간에만 넣는다(재조정 때 가장 먼저 줄어듦).
-- AI 호출은 반드시 `ai/AiGateway.call(사용자, 기능, 요청)`을 거친다: 본인 키가 있으면 그 키, 없으면 서비스 키(하루 한도·월 예산 확인), 호출마다 `ai_usage_logs`에 기록(원문 없음). 공급자는 `ai/AiProvider` 구현체(지금은 `AnthropicProvider`, 공식 Java SDK). 한도 소진 응답(429/503 + `options`)은 프론트 `components/AiLimitDialog.jsx`로 보여 준다. 테스트는 `AiTestSupport.MockAiProvider`를 쓰고 실제 API를 부르지 않는다.
+- AI 호출은 반드시 `ai/AiGateway.call(사용자, 기능, 요청)`을 거친다. 경로: 본인 키(Claude, `AnthropicProvider`) → 서비스 기본 AI(Gemini 무료 티어, `GeminiProvider`: 끔·월 예산 0·키 없음·429 잠시 닫힘·서비스 전체 상한·사용자별 하루 한도 확인, 보내기 전 `PiiMasker`로 개인정보 형태 가림) → 막히면 선택지 응답(429/503 + `options`)을 프론트 `components/AiLimitDialog.jsx`가 보여 주고 "AI 없이 규칙으로"로 이어 간다. 호출마다 `ai_usage_logs`에 기록(원문 없음). 수치는 모두 `ddaypen.ai.*` 설정 값. 테스트는 `AiTestSupport`의 모의 공급자(gemini·claude)를 쓰고 실제 API를 부르지 않는다. 실제 키 확인 절차는 `docs/ai-setup.md`.
+- 메모(`note/`): 분석은 `NoteService.analyze`(AI는 `AiMemoAnalyzer`가 결과를 검증, 규칙은 `RuleMemoAnalyzer` 순수 계산). 규칙 표현 사전은 `application.yml`의 `ddaypen.memo-rules.*`(한글이라 .properties가 아닌 YAML). 분석 결과는 저장하지 않고, 사용자가 확인한 것만 프론트가 `PUT /api/subjects/{id}/scope-items`(출처 `RULE`·`AI`)로 반영한다.
 - 일정 API: `POST /api/schedule/preview`(저장 안 함) → `POST /api/schedule/accept`(`previewHash`로 같은 결과인지 서버가 다시 계산해 확인). 항목은 `GET /api/tasks`, 체크·고정은 `PATCH /api/tasks/{id}`. 범위 항목은 과목 저장 때 `exam.scopeItems`로, 또는 `PUT /api/subjects/{id}/scope-items`(목록 전체 교체, AI 분석 확정도 이 API).
 - 규칙 기반 일정 로직은 AI 호출과 분리한다. AI 한도 소진·장애 시에도 일정 생성·재조정은 동작해야 한다.
 - AI 호출은 **서버에서만** 한다. 브라우저에 API 키(서비스 키·사용자 키)를 노출하지 않는다.
@@ -103,7 +104,7 @@ docs/       PRD 등 문서
 | `DDAYPEN_DB_USERNAME` | DB 사용자 |
 | `DDAYPEN_DB_PASSWORD` | DB 비밀번호 |
 | `DDAYPEN_APP_BASE_URL` | 인증·재설정 메일 링크의 프론트 주소 (기본 `http://localhost:5173`) |
-| `DDAYPEN_AI_API_KEY` | 서비스 기본 AI(Claude) API 키. 비우면 무료 AI 없이 규칙 기반 기능만 동작 |
+| `DDAYPEN_AI_DEFAULT_API_KEY` | 서비스 기본 AI(Gemini API 무료 티어) 키. 비우면 무료 AI 없이 규칙 기반 기능만 동작 |
 | `DDAYPEN_AI_KEY_SECRET` | 사용자 AI 키 암호화용 AES-256 키(base64 32바이트, 예: `openssl rand -base64 32`). 바꾸면 저장된 키를 풀 수 없음 |
 
 ## 권한 규칙

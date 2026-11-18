@@ -6,6 +6,9 @@ import com.ddaypen.ai.AiTestSupport.MockAiProvider;
 import com.ddaypen.common.ApiException;
 import com.ddaypen.user.User;
 import com.ddaypen.user.UserRepository;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,34 +16,64 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 서비스 키가 설정되지 않으면 무료 AI만 "사용 불가"로 막는다(앱과 규칙 기반 기능은 그대로) */
-@SpringBootTest(properties = "ddaypen.ai.service-api-key=")
-@ActiveProfiles("test")
-@Import(AiTestSupport.class)
+/**
+ * 서비스 기본 AI를 쓸 수 없는 세 가지 설정(끔·월 예산 0·키 없음): 공급자를 부르지 않고 "AI 없이 규칙으로"와 "본인 AI 연동"
+ * 선택지만 준다. 설정 값만 바꿔서(코드 수정 없이) 동작이 바뀌는지 본다. 규칙 분석이 끝까지 되는지는 NoteApiTest에서 본다.
+ */
 class AiUnavailableTest {
 
-    @Autowired
-    AiGateway gateway;
+    abstract static class Base {
 
-    @Autowired
-    MockAiProvider provider;
+        @Autowired
+        AiGateway gateway;
 
-    @Autowired
-    UserRepository users;
+        @Autowired
+        MockAiProvider gemini;
 
-    @Autowired
-    JdbcTemplate jdbc;
+        @Autowired
+        UserRepository users;
 
-    @Test
-    void 서비스_키가_없으면_선택지와_함께_사용_불가() {
-        jdbc.update("delete from users");
-        provider.reset();
-        Long id = users.save(new User("carol", "carol@example.com", "{noop}x")).getId();
+        @Autowired
+        JdbcTemplate jdbc;
 
-        ApiException e = AiApiTest.catchApi(() -> gateway.call(id, AiFeature.MEMO_ANALYSIS,
-                new AiProvider.Request("s", "u", 100)));
-        assertThat(e.getCode()).isEqualTo("AI_UNAVAILABLE");
-        assertThat(e.getExtra()).containsKey("options");
-        assertThat(provider.keysUsed).isEmpty();
+        Long carol;
+
+        @BeforeEach
+        void setUp() {
+            jdbc.update("delete from users");
+            gemini.reset();
+            carol = users.save(new User("carol", "carol@example.com", "{noop}x")).getId();
+        }
+
+        @Test
+        void 공급자를_부르지_않고_규칙으로_계속하기와_본인_AI_연동_선택지만_준다() {
+            ApiException e = AiApiTest.catchApi(() -> gateway.call(carol, AiFeature.MEMO_ANALYSIS,
+                    new AiProvider.Request("s", "u", 100)));
+            assertThat(e.getCode()).isEqualTo("AI_UNAVAILABLE");
+            assertThat(e.getExtra().get("options")).isEqualTo(List.of("CONTINUE_WITHOUT_AI", "CONNECT_OWN_KEY"));
+            assertThat(gemini.keysUsed).isEmpty();
+            assertThat(gateway.serviceAvailable()).isFalse();
+        }
+    }
+
+    @Nested
+    @SpringBootTest(properties = "ddaypen.ai.default.enabled=false")
+    @ActiveProfiles("test")
+    @Import(AiTestSupport.class)
+    class 서비스_기본_AI를_끄면 extends Base {
+    }
+
+    @Nested
+    @SpringBootTest(properties = "ddaypen.ai.default.monthly-budget-krw=0")
+    @ActiveProfiles("test")
+    @Import(AiTestSupport.class)
+    class 월_예산을_0으로_두면 extends Base {
+    }
+
+    @Nested
+    @SpringBootTest(properties = "ddaypen.ai.default.api-key=")
+    @ActiveProfiles("test")
+    @Import(AiTestSupport.class)
+    class 키가_없으면 extends Base {
     }
 }

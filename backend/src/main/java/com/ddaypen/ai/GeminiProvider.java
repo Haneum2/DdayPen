@@ -1,0 +1,78 @@
+package com.ddaypen.ai;
+
+import com.google.genai.Client;
+import com.google.genai.errors.ApiException;
+import com.google.genai.errors.GenAiIOException;
+import com.google.genai.types.Content;
+import com.google.genai.types.GenerateContentConfig;
+import com.google.genai.types.GenerateContentResponse;
+import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
+import com.google.genai.types.Part;
+import java.util.function.Function;
+import org.springframework.stereotype.Component;
+
+/**
+ * Gemini API 공급자(서비스 기본 AI, 무료 티어). Google 공식 Java SDK(google-genai)를 쓴다.
+ * 429(분당 한도 rate_limit_exceeded, 일일 쿼터 quota_exceeded)는 SDK에서 재시도하지 않고 RATE_LIMIT로 넘긴다.
+ * 게이트웨이가 받아서 서비스 기본 AI를 잠시 닫는다.
+ */
+@Component
+public class GeminiProvider implements AiProvider {
+
+    private final AiProperties.DefaultAi config;
+
+    public GeminiProvider(AiProperties props) {
+        this.config = props.defaultAi();
+    }
+
+    @Override
+    public Type type() {
+        return Type.GEMINI;
+    }
+
+    @Override
+    public String model() {
+        return config.model();
+    }
+
+    @Override
+    public Result complete(String apiKey, Request request) {
+        return withClient(apiKey, client -> {
+            GenerateContentConfig params = GenerateContentConfig.builder()
+                    .systemInstruction(Content.fromParts(Part.fromText(request.system())))
+                    .maxOutputTokens((int) request.maxTokens())
+                    .build();
+            GenerateContentResponse response = client.models.generateContent(config.model(), request.user(), params);
+            Long in = response.usageMetadata().flatMap(u -> u.promptTokenCount()).map(Integer::longValue).orElse(null);
+            Long out = response.usageMetadata().flatMap(u -> u.candidatesTokenCount()).map(Integer::longValue).orElse(null);
+            return new Result(response.text() == null ? "" : response.text(), in, out);
+        });
+    }
+
+    @Override
+    public void verify(String apiKey) {
+        withClient(apiKey, client -> client.models.get(config.model(), null));
+    }
+
+    private <T> T withClient(String apiKey, Function<Client, T> call) {
+        HttpOptions http = HttpOptions.builder()
+                .timeout(config.timeoutSeconds() * 1000) // 밀리초
+                .retryOptions(HttpRetryOptions.builder()
+                        .attempts(config.maxRetries() + 1) // 첫 호출 포함
+                        .httpStatusCodes(500, 503, 504)) // 429는 재시도하지 않는다(쉬어야 함)
+                .build();
+        try (Client client = Client.builder().apiKey(apiKey).httpOptions(http).build()) {
+            return call.apply(client);
+        } catch (ApiException e) {
+            throw switch (e.code()) {
+                case 401 -> new ProviderException("AUTH", "API 키가 올바르지 않아요.");
+                case 403 -> new ProviderException("FORBIDDEN", "이 API 키로는 모델을 쓸 수 없어요.");
+                case 429 -> new ProviderException("RATE_LIMIT", "AI 공급자의 사용량 한도에 걸렸어요.");
+                default -> new ProviderException(e.code() >= 500 ? "SERVER" : "OTHER", "AI 응답을 받지 못했어요.");
+            };
+        } catch (GenAiIOException e) {
+            throw new ProviderException("NETWORK", "AI 공급자에 연결하지 못했어요.");
+        }
+    }
+}

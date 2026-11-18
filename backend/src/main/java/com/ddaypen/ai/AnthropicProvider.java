@@ -14,16 +14,16 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * Claude(Anthropic) 공급자. 공식 Java SDK(anthropic-java)로 Messages API를 부른다.
+ * Claude(Anthropic) 공급자: 사용자 본인 키(BYOK)용. 공식 Java SDK(anthropic-java)로 Messages API를 부른다.
  * 키마다 클라이언트를 만들고 호출이 끝나면 닫는다(사용자 키가 섞이지 않게).
  */
 @Component
 public class AnthropicProvider implements AiProvider {
 
-    private final AiProperties props;
+    private final AiProperties.Byok config;
 
     public AnthropicProvider(AiProperties props) {
-        this.props = props;
+        this.config = props.byok();
     }
 
     @Override
@@ -33,14 +33,14 @@ public class AnthropicProvider implements AiProvider {
 
     @Override
     public String model() {
-        return props.model();
+        return config.model();
     }
 
     @Override
     public Result complete(String apiKey, Request request) {
         return withClient(apiKey, client -> {
             MessageCreateParams params = MessageCreateParams.builder()
-                    .model(props.model())
+                    .model(config.model())
                     .maxTokens(request.maxTokens())
                     .system(request.system())
                     .addUserMessage(request.user())
@@ -57,11 +57,15 @@ public class AnthropicProvider implements AiProvider {
     /** 모델 조회: 키가 맞는지와 모델을 쓸 수 있는지만 본다. 토큰을 쓰지 않는다 */
     @Override
     public void verify(String apiKey) {
-        withClient(apiKey, client -> client.models().retrieve(props.model()));
+        withClient(apiKey, client -> client.models().retrieve(config.model()));
     }
 
     private <T> T withClient(String apiKey, Function<AnthropicClient, T> call) {
-        AnthropicClient client = AnthropicOkHttpClient.builder().apiKey(apiKey).build();
+        AnthropicClient client = AnthropicOkHttpClient.builder()
+                .apiKey(apiKey)
+                .timeout(java.time.Duration.ofSeconds(config.timeoutSeconds()))
+                .maxRetries(config.maxRetries())
+                .build();
         try {
             return call.apply(client);
         } catch (UnauthorizedException e) {

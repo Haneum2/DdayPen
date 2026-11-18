@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
-import AppShell, { PlaceholderPage } from './layout/AppShell.jsx'
+import AppShell from './layout/AppShell.jsx'
 import Launch from './layout/Launch.jsx'
 import {
   LoginPage,
@@ -12,6 +12,7 @@ import {
 import CalendarPage from './pages/calendar/CalendarPage.jsx'
 import { GuidePage, PrivacyPage } from './pages/help/HelpPages.jsx'
 import HomePage from './pages/home/HomePage.jsx'
+import NotesPage from './pages/notes/NotesPage.jsx'
 import OnboardingPage from './pages/onboarding/OnboardingPage.jsx'
 import { PlannerPage, SchedulePreviewPage } from './pages/planner/PlannerPages.jsx'
 import SettingsPage from './pages/settings/SettingsPage.jsx'
@@ -31,7 +32,7 @@ export default function App() {
           <Route path="/subjects" element={<SubjectsPage />} />
           <Route path="/subjects/new" element={<SubjectFormPage />} />
           <Route path="/subjects/:id/edit" element={<SubjectFormPage />} />
-          <Route path="/notes" element={<PlaceholderPage title="메모">교수님·선생님이 말한 내용을 적는 곳이 여기에 생겨요.</PlaceholderPage>} />
+          <Route path="/notes" element={<NotesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
 

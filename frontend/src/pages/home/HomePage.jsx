@@ -147,7 +147,9 @@ export default function HomePage() {
       </Card>
 
       <Card title="메모" to="/notes">
-        <p className="home-card__empty">교수님·선생님이 말한 내용을 적어 두는 곳이에요. 곧 생겨요.</p>
+        <p className="home-card__empty">
+          <Link to="/notes">교수님·선생님이 강조한 내용을 적고, 범위 항목 중요도로 정리해 보세요 ›</Link>
+        </p>
       </Card>
     </main>
   )

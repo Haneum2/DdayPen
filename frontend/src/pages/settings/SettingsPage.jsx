@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client.js'
+import { MASKING_NOTICE, SENSITIVE_NOTICE, SERVICE_AI_NOTICE } from '../../components/aiNotice.js'
 import { Dialog } from '../../components/pickers.jsx'
 import { THEMES, getTheme, setTheme } from '../../components/theme.js'
 import { Button, ChoiceGroup, TextInput } from '../../components/ui.jsx'
@@ -360,8 +361,13 @@ function AiBox() {
   const own = status.ownKey
   return (
     <Box title="AI 연동" anchor="ai">
-      <ul className="settings-ai__notes">
-        <li>본인 Claude API 키를 연결하면 무료 한도 없이 AI 기능을 쓸 수 있어요.</li>
+      <ul className="settings-ai__notes" aria-label="서비스 기본 AI 안내">
+        <li>{SERVICE_AI_NOTICE}</li>
+        <li>{MASKING_NOTICE}</li>
+        <li>{SENSITIVE_NOTICE}</li>
+      </ul>
+      <ul className="settings-ai__notes" aria-label="본인 AI 안내">
+        <li>본인 Claude API 키를 연결하면 무료 한도 없이 AI 기능을 쓸 수 있어요. 본인 키로 보낸 내용은 Anthropic 정책을 따라요.</li>
         <li>
           <strong>API 키가 필요하며 구독 요금과 별도일 수 있어요.</strong> Claude 채팅 구독만으로는 API 키가 없을 수 있어요.
         </li>
@@ -399,7 +405,9 @@ function AiBox() {
             무료 AI 오늘 사용:{' '}
             {status.usage.map((u) => `${FEATURE_LABELS[u.feature] ?? u.feature} ${u.used}/${u.limit}회`).join(' · ')}
           </p>
-          {!status.serviceAvailable && <p className="settings-ai__usage">지금은 무료 AI를 쓸 수 없어요.</p>}
+          {!status.serviceAvailable && (
+            <p className="settings-ai__usage">지금은 무료 AI를 쓸 수 없어요. 메모 분석은 AI 없이 규칙으로 할 수 있어요.</p>
+          )}
           {status.budgetExhausted && <p className="settings-ai__usage">이번 달 무료 AI 사용량이 모두 소진됐어요.</p>}
         </>
       )}
