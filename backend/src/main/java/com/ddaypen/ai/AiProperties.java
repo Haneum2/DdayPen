@@ -35,7 +35,7 @@ public record AiProperties(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("GEMINI") AiProvider.Type provider,
             @DefaultValue("") String apiKey,
-            @DefaultValue("gemini-3.8-flash") String model,
+            @DefaultValue("gemini-3.5-flash-lite") String model,
             @DefaultValue("30") int timeoutSeconds,
             @DefaultValue("1") int maxRetries,
             @DefaultValue("600") long cooldownSeconds,

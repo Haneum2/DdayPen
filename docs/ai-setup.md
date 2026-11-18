@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | `ddaypen.ai.default.enabled` | `true` | `false`면 서비스 기본 AI를 통째로 끔(규칙만) |
 | `ddaypen.ai.default.monthly-budget-krw` | `10000` | `0`이면 끈 것과 같음 |
-| `ddaypen.ai.default.model` | `gemini-3.8-flash` | 무료 티어가 있는 다른 모델로(가격표에서 "Free of charge" 확인) |
+| `ddaypen.ai.default.model` | `gemini-3.5-flash-lite` | 무료 티어가 있는 다른 모델로(가격표에서 "Free of charge" 확인). 2026-11-19 확인: `gemini-3.8-flash`는 짧은 요청도 60초 넘게 응답이 없었고 `gemini-3.5-flash`는 "요청 폭주(503)", flash-lite 계열은 2~4초 |
 | `ddaypen.ai.default.timeout-seconds` / `max-retries` | 30 / 1 | 응답이 느리거나 5xx가 잦을 때 |
 | `ddaypen.ai.default.cooldown-seconds` | 600 | 공급자 429 뒤 다시 부르지 않을 시간 |
 | `ddaypen.ai.default.service-daily-limit` / `service-monthly-limit` | 1000 / 20000 | **AI Studio 프로젝트의 실제 무료 한도(RPD)보다 낮게** |
@@ -50,7 +50,7 @@
    select feature, key_source, provider, model, input_tokens, output_tokens, duration_ms, success, error_code
    from ai_usage_logs order by id desc limit 5;
    ```
-   `SERVICE | GEMINI | gemini-3.8-flash`와 토큰 수가 찍히면 된다. 백엔드 로그에는 `ai call feature=MEMO_ANALYSIS ...` 한 줄만 있고 메모 원문은 없어야 한다.
+   `SERVICE | GEMINI | gemini-3.5-flash-lite`와 토큰 수가 찍히면 된다. 백엔드 로그에는 `ai call feature=MEMO_ANALYSIS ...` 한 줄만 있고 메모 원문은 없어야 한다.
 7. 한국어 품질: 강조·제외·애매한 표현이 섞인 메모 몇 개로 AI 분석과 규칙 분석을 비교한다.
 8. 개인정보 가리기: "3장 꼭 나옴, 조교 010-0000-0000"처럼 가짜 번호를 넣은 메모로 AI 분석을 하면, AI가 옮긴 근거 문장에 번호 대신 `[전화번호]`가 보인다(공급자는 가린 내용만 받았다는 뜻). 규칙 분석은 외부로 보내지 않으므로 원문 그대로 보인다. 자동 테스트 `AiApiTest`·`PiiMaskerTest`로도 확인한다.
 
