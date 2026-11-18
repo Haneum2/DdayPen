@@ -1,0 +1,114 @@
+package com.ddaypen.ai;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+
+/** AI 테스트 공용: 실제 공급자 대신 모의 공급자, 시간을 옮길 수 있는 시계 */
+@TestConfiguration
+public class AiTestSupport {
+
+    /** 호출된 키를 기록하고, 토큰 수·실패를 조절할 수 있는 모의 공급자. 네트워크를 쓰지 않는다 */
+    public static class MockAiProvider implements AiProvider {
+
+        public final List<String> keysUsed = new ArrayList<>();
+        public long inputTokens = 100;
+        public long outputTokens = 50;
+        public String failCode; // null이 아니면 complete가 실패
+        public String verifyFailCode; // null이 아니면 verify가 실패
+
+        public void reset() {
+            keysUsed.clear();
+            inputTokens = 100;
+            outputTokens = 50;
+            failCode = null;
+            verifyFailCode = null;
+        }
+
+        @Override
+        public Type type() {
+            return Type.ANTHROPIC;
+        }
+
+        @Override
+        public String model() {
+            return "mock-model";
+        }
+
+        @Override
+        public Result complete(String apiKey, Request request) {
+            keysUsed.add(apiKey);
+            if (failCode != null) {
+                throw new ProviderException(failCode, "모의 실패");
+            }
+            return new Result("모의 응답", inputTokens, outputTokens);
+        }
+
+        @Override
+        public void verify(String apiKey) {
+            if (verifyFailCode != null) {
+                throw new ProviderException(verifyFailCode, "모의 확인 실패");
+            }
+        }
+    }
+
+    /** 테스트에서 하루·한 달을 넘길 수 있는 시계 */
+    public static class MutableClock extends Clock {
+
+        public Instant now = Instant.parse("2026-11-18T03:00:00Z"); // 한국 시간 11/18 12:00
+
+        public void plus(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            MutableClock self = this;
+            return new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return zone;
+                }
+
+                @Override
+                public Clock withZone(ZoneId z) {
+                    return self.withZone(z);
+                }
+
+                @Override
+                public Instant instant() {
+                    return self.now;
+                }
+            };
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    @Bean
+    @Primary
+    MockAiProvider mockAiProvider() {
+        return new MockAiProvider();
+    }
+
+    @Bean
+    @Primary
+    MutableClock mutableClock() {
+        return new MutableClock();
+    }
+}

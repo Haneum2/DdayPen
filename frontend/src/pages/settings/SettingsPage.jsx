@@ -1,6 +1,6 @@
-// 설정: 계정 · 테마 · 학습자 설정 · 도움말을 박스로 나눠 보여 준다.
+// 설정: 계정 · 테마 · 학습자 설정 · AI 연동 · 도움말을 박스로 나눠 보여 준다.
 import { useEffect, useId, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { Dialog } from '../../components/pickers.jsx'
 import { THEMES, getTheme, setTheme } from '../../components/theme.js'
@@ -30,10 +30,10 @@ const validHours = (value) => value === '' || (Number.isFinite(Number(value)) &&
 
 const errorText = (e) => e.data?.message ?? '잠시 후 다시 시도해 주세요.'
 
-function Box({ title, children }) {
+function Box({ title, children, anchor }) {
   const id = useId()
   return (
-    <section className="settings-box" aria-labelledby={id}>
+    <section className="settings-box" aria-labelledby={id} id={anchor}>
       <h2 id={id} className="settings-box__title">
         {title}
       </h2>
@@ -315,6 +315,115 @@ function LearnerBox() {
 }
 
 // ---------- 도움말 ----------
+// ---------- AI 연동 ----------
+const FEATURE_LABELS = { MEMO_ANALYSIS: '메모 분석', TASK_PHRASING: '일정 문구' }
+
+function AiBox() {
+  const [status, setStatus] = useState(null)
+  const [apiKey, setApiKey] = useState('')
+  const [message, setMessage] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  useEffect(() => {
+    api('/ai/status').then(setStatus, (e) => setMessage({ error: true, text: errorText(e) }))
+  }, [])
+
+  async function register(e) {
+    e.preventDefault()
+    if (!apiKey.trim()) return setMessage({ error: true, text: 'API 키를 붙여 넣어 주세요.' })
+    setBusy(true)
+    setMessage({ text: '키를 확인하고 있어요…' })
+    try {
+      setStatus(await api('/ai/key', { method: 'PUT', body: { apiKey: apiKey.trim() } }))
+      setApiKey('') // 화면에도 키 원문을 남기지 않는다
+      setMessage({ text: '연동했어요. 이제 AI 기능은 본인 키로 쓰고, 무료 한도는 적용되지 않아요.' })
+    } catch (err) {
+      setMessage({ error: true, text: errorText(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    setConfirmDelete(false)
+    try {
+      setStatus(await api('/ai/key', { method: 'DELETE' }))
+      setMessage({ text: '연동을 해제하고 키를 지웠어요.' })
+    } catch (err) {
+      setMessage({ error: true, text: errorText(err) })
+    }
+  }
+
+  if (!status) return <Box title="AI 연동" anchor="ai">{message ? <Status message={message} /> : '불러오는 중…'}</Box>
+
+  const own = status.ownKey
+  return (
+    <Box title="AI 연동" anchor="ai">
+      <ul className="settings-ai__notes">
+        <li>본인 Claude API 키를 연결하면 무료 한도 없이 AI 기능을 쓸 수 있어요.</li>
+        <li>
+          <strong>API 키가 필요하며 구독 요금과 별도일 수 있어요.</strong> Claude 채팅 구독만으로는 API 키가 없을 수 있어요.
+        </li>
+        <li>
+          <strong>본인 API 요금은 본인 계정에 부과돼요.</strong>
+        </li>
+      </ul>
+
+      {own ? (
+        <>
+          <p className="settings-ai__key">
+            연동됨 · Claude 키 <span className="settings-ai__mask">••••{own.last4}</span>
+            <span className="settings-ai__date"> ({own.createdAt.slice(0, 10)} 등록)</span>
+          </p>
+          <Button variant="secondary" onClick={() => setConfirmDelete(true)}>
+            연동 해제
+          </Button>
+        </>
+      ) : (
+        <>
+          <form onSubmit={register} noValidate>
+            <TextInput
+              label="Claude API 키"
+              type="password"
+              autoComplete="off"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              hint="서버에 암호화해 저장하고, 화면에는 끝 4자리만 보여요."
+            />
+            <Button type="submit" disabled={busy}>
+              확인하고 연동하기
+            </Button>
+          </form>
+          <p className="settings-ai__usage">
+            무료 AI 오늘 사용:{' '}
+            {status.usage.map((u) => `${FEATURE_LABELS[u.feature] ?? u.feature} ${u.used}/${u.limit}회`).join(' · ')}
+          </p>
+          {!status.serviceAvailable && <p className="settings-ai__usage">지금은 무료 AI를 쓸 수 없어요.</p>}
+          {status.budgetExhausted && <p className="settings-ai__usage">이번 달 무료 AI 사용량이 모두 소진됐어요.</p>}
+        </>
+      )}
+      <Status message={message} />
+
+      <Dialog
+        open={confirmDelete}
+        title="AI 연동을 해제할까요?"
+        onClose={() => setConfirmDelete(false)}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
+              취소
+            </Button>
+            <Button onClick={remove}>해제하고 키 지우기</Button>
+          </>
+        }
+      >
+        <p>저장한 키를 지워요. 이후 AI 기능은 무료 한도 안에서 쓸 수 있어요.</p>
+      </Dialog>
+    </Box>
+  )
+}
+
 function HelpBox() {
   return (
     <Box title="도움말">
@@ -331,12 +440,18 @@ function HelpBox() {
 }
 
 export default function SettingsPage() {
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.() // "본인 AI 연동하기"에서 오면 AI 연동 박스로
+  }, [hash])
+
   return (
     <main className="dp-page">
       <h1 className="dp-title">설정</h1>
       <AccountBox />
       <ThemeBox />
       <LearnerBox />
+      <AiBox />
       <HelpBox />
     </main>
   )

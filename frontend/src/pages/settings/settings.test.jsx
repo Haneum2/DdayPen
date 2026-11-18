@@ -15,6 +15,17 @@ const PROFILE = {
   studyMinutes: { mon: 180, tue: 180, wed: 180, thu: 180, fri: 180, sat: 300, sun: null },
 }
 
+const AI_STATUS = {
+  ownKey: null,
+  serviceAvailable: true,
+  budgetExhausted: false,
+  usage: [
+    { feature: 'MEMO_ANALYSIS', used: 1, limit: 20 },
+    { feature: 'TASK_PHRASING', used: 0, limit: 10 },
+  ],
+}
+const CONNECTED = { ...AI_STATUS, ownKey: { provider: 'ANTHROPIC', last4: 'a1b2', createdAt: '2026-11-19T01:00:00Z' } }
+
 /** "GET /auth/me" 형태 키로 응답을 정한다. 호출 기록은 fetch.mock.calls로 본다. */
 function stubApi(routes) {
   document.cookie = 'XSRF-TOKEN=t'
@@ -32,6 +43,7 @@ const loggedIn = (extra = {}) =>
     'GET /auth/me': [200, { id: 1, loginId: 'student1', nickname: '공부왕' }],
     'GET /account': [200, { loginId: 'student1', email: 's1@example.com', nickname: '공부왕' }],
     'GET /profile': [200, PROFILE],
+    'GET /ai/status': [200, AI_STATUS],
     ...extra,
   })
 
@@ -132,4 +144,44 @@ test('홈 인사말은 닉네임을 형광펜으로 강조해 또렷하게 보�
   renderAt('/')
   const hello = await screen.findByText(/오늘도 한 칸 채워 볼까요/)
   await waitFor(() => expect(within(hello).getByText('공부왕').tagName).toBe('MARK'))
+})
+
+test('AI 연동: 요금 안내를 보여 주고, 키를 확인해 연동하면 끝 4자리만 보인다', async () => {
+  const fetchMock = loggedIn({ 'PUT /ai/key': [200, CONNECTED] })
+  renderAt('/settings')
+
+  const input = await screen.findByLabelText('Claude API 키') // 상태를 다 불러온 뒤
+  const box = screen.getByRole('region', { name: 'AI 연동' })
+  expect(box).toHaveTextContent('API 키가 필요하며 구독 요금과 별도일 수 있어요.')
+  expect(box).toHaveTextContent('본인 API 요금은 본인 계정에 부과돼요.')
+  expect(box).toHaveTextContent('메모 분석 1/20회')
+
+  expect(input).toHaveAttribute('type', 'password')
+  fireEvent.change(input, { target: { value: 'sk-ant-api03-secret-000000000000-a1b2' } })
+  fireEvent.click(within(box).getByRole('button', { name: '확인하고 연동하기' }))
+
+  expect(await within(box).findByText('••••a1b2')).toBeInTheDocument()
+  expect(box).not.toHaveTextContent('sk-ant-api03-secret')
+  const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/ai/key' && init?.method === 'PUT')
+  expect(JSON.parse(put[1].body)).toEqual({ apiKey: 'sk-ant-api03-secret-000000000000-a1b2' })
+})
+
+test('AI 연동: 확인에 실패하면 서버가 알려 준 이유를 보여 준다', async () => {
+  loggedIn({ 'PUT /ai/key': [400, { code: 'AI_KEY_INVALID', message: 'API 키가 올바르지 않아요. 키를 다시 확인해 주세요.' }] })
+  renderAt('/settings')
+  fireEvent.change(await screen.findByLabelText('Claude API 키'), { target: { value: 'sk-ant-wrong-key-0000000000000' } })
+  const box = screen.getByRole('region', { name: 'AI 연동' })
+  fireEvent.click(within(box).getByRole('button', { name: '확인하고 연동하기' }))
+  expect(await within(box).findByRole('alert')).toHaveTextContent('API 키가 올바르지 않아요.')
+})
+
+test('AI 연동: 해제는 팝업에서 확인한 뒤 키를 지운다', async () => {
+  const fetchMock = loggedIn({ 'GET /ai/status': [200, CONNECTED], 'DELETE /ai/key': [200, AI_STATUS] })
+  renderAt('/settings')
+  const box = await screen.findByRole('region', { name: 'AI 연동' })
+  fireEvent.click(await within(box).findByRole('button', { name: '연동 해제' }))
+  fireEvent.click(screen.getByRole('button', { name: '해제하고 키 지우기' }))
+
+  expect(await within(box).findByLabelText('Claude API 키')).toBeInTheDocument()
+  expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/ai/key' && init?.method === 'DELETE')).toBe(true)
 })

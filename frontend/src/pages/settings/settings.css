@@ -107,3 +107,21 @@
   text-decoration: none;
   border-bottom: 1px dashed var(--color-ink-faint);
 }
+
+/* AI 연동 */
+.settings-ai__notes {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+.settings-ai__key {
+  margin: 0 0 var(--space-2);
+}
+.settings-ai__mask {
+  font-family: ui-monospace, monospace;
+}
+.settings-ai__date,
+.settings-ai__usage {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}

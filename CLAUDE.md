@@ -42,6 +42,7 @@ docs/       PRD 등 문서
 - 일정의 날짜·시간 배분(생성·재조정)은 **AI 없이 규칙 기반 로직**으로 처리한다. AI는 (1) 메모 해석·구조화, (2) 학습 항목 문구와 배치 이유 작성에만 쓴다. (PRD 섹션 6·9)
 - 일정 배분 규칙은 **`docs/schedule-rules.md`(승인됨)**를 따른다. 규칙·계수를 바꾸면 이 문서를 먼저 고친다.
 - 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다. 추가 복습(R14)은 종류 `REVIEW` + 이유 코드 `EXTRA_REVIEW`로 구분하고, 기본 배치가 끝난 뒤 남는 시간에만 넣는다(재조정 때 가장 먼저 줄어듦).
+- AI 호출은 반드시 `ai/AiGateway.call(사용자, 기능, 요청)`을 거친다: 본인 키가 있으면 그 키, 없으면 서비스 키(하루 한도·월 예산 확인), 호출마다 `ai_usage_logs`에 기록(원문 없음). 공급자는 `ai/AiProvider` 구현체(지금은 `AnthropicProvider`, 공식 Java SDK). 한도 소진 응답(429/503 + `options`)은 프론트 `components/AiLimitDialog.jsx`로 보여 준다. 테스트는 `AiTestSupport.MockAiProvider`를 쓰고 실제 API를 부르지 않는다.
 - 일정 API: `POST /api/schedule/preview`(저장 안 함) → `POST /api/schedule/accept`(`previewHash`로 같은 결과인지 서버가 다시 계산해 확인). 항목은 `GET /api/tasks`, 체크·고정은 `PATCH /api/tasks/{id}`. 범위 항목은 과목 저장 때 `exam.scopeItems`로, 또는 `PUT /api/subjects/{id}/scope-items`(목록 전체 교체, AI 분석 확정도 이 API).
 - 규칙 기반 일정 로직은 AI 호출과 분리한다. AI 한도 소진·장애 시에도 일정 생성·재조정은 동작해야 한다.
 - AI 호출은 **서버에서만** 한다. 브라우저에 API 키(서비스 키·사용자 키)를 노출하지 않는다.
@@ -52,7 +53,7 @@ docs/       PRD 등 문서
 ## 보안 규칙
 
 - 비밀번호는 **해시로만** 저장한다. 원문 저장 금지. 규칙은 8~64자, 공백·한글 불가(ASCII 출력 문자, BCrypt 72바이트 한도).
-- 사용자 AI API 키는 **암호화해 저장**하고, 화면에는 끝 몇 자리만 보여 주며, 로그에 남기지 않는다.
+- 사용자 AI API 키는 **암호화해 저장**하고(AES-256-GCM, `ai/AiKeyCipher`, 마스터 키 `DDAYPEN_AI_KEY_SECRET`), 화면에는 끝 4자리만 보여 주며, 로그에 남기지 않는다.
 - 비밀 값(DB 비밀번호, 서비스 AI 키, 암호화 키, 메일 계정 등)은 **환경 변수로만** 다루고 저장소에 커밋하지 않는다. `.env` 류 파일은 커밋 금지.
 - 메모 원문은 로그에 남기지 않고, AI에는 필요한 내용만 보낸다.
 
@@ -102,6 +103,8 @@ docs/       PRD 등 문서
 | `DDAYPEN_DB_USERNAME` | DB 사용자 |
 | `DDAYPEN_DB_PASSWORD` | DB 비밀번호 |
 | `DDAYPEN_APP_BASE_URL` | 인증·재설정 메일 링크의 프론트 주소 (기본 `http://localhost:5173`) |
+| `DDAYPEN_AI_API_KEY` | 서비스 기본 AI(Claude) API 키. 비우면 무료 AI 없이 규칙 기반 기능만 동작 |
+| `DDAYPEN_AI_KEY_SECRET` | 사용자 AI 키 암호화용 AES-256 키(base64 32바이트, 예: `openssl rand -base64 32`). 바꾸면 저장된 키를 풀 수 없음 |
 
 ## 권한 규칙
 
@@ -118,6 +121,6 @@ docs/       PRD 등 문서
 - 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
 - 플래너(`pages/planner/PlannerPages.jsx`: 오늘·날짜별·과목별, 일정 미리보기 `/planner/new`)와 캘린더(`pages/calendar/CalendarPage.jsx`)는 `pages/planner/tasks.js`의 `useTasks()`(불러오기·체크·고정)와 `TaskList`·`ProgressBar`를 같이 쓴다. 홈·과목 탭의 진도율도 같다.
 - 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
-- 설정 화면은 박스 4개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
+- 설정 화면은 박스 5개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · AI 연동(`#ai`, 본인 키 등록·해제, 요금 안내) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`
