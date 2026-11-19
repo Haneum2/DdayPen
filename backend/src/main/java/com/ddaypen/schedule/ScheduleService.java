@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -85,6 +86,8 @@ public class ScheduleService {
     private final Clock clock;
     /** ponytail: 서버 한 대 기준 메모리 보관(사용자당 마지막 미리보기 하나). 여러 대면 공유 저장소로. 재시작으로 사라지면 규칙 문구로 저장된다 */
     private final Map<Long, Phrased> phrased = new ConcurrentHashMap<>();
+    /** 지금 AI 문구를 받는 중인 미리보기(사용자:previewHash). 같은 요청이 겹치면 AI는 한 번만 부른다. ponytail: 서버 한 대 기준 */
+    private final Map<String, CompletableFuture<Outcome>> inFlight = new ConcurrentHashMap<>();
     private final TransactionTemplate readTx;
 
     public ScheduleService(ScheduleRules rules, SubjectService subjects, UserRepository users,
@@ -106,19 +109,39 @@ public class ScheduleService {
     public Preview preview(Long userId, Set<TaskKey> exclude) {
         Plan plan = readTx.execute(s -> compute(userId, exclude));
         String hash = hash(plan);
-        Outcome outcome = cached(userId, hash).orElseGet(() -> {
-            Outcome o = phraser.phrase(userId, readTx.execute(s -> lines(userId, plan)));
-            if (o.ai()) { // 실패는 보관하지 않는다(다음 미리보기에서 다시 시도)
-                phrased.put(userId, new Phrased(hash, o, Instant.now(clock)));
-            }
-            return o;
-        });
+        Outcome outcome = cached(userId, hash).orElseGet(() -> phraseOnce(userId, hash, plan));
         List<PreviewTask> out = new ArrayList<>();
         for (int i = 0; i < plan.tasks().size(); i++) {
             out.add(PreviewTask.of(plan.tasks().get(i), outcome.phrases().get(id(i))));
         }
         return new Preview(plan.start(), out, plan.days(), plan.shortage(), plan.warnings(), hash, outcome.source(),
                 outcome.fallbackCode());
+    }
+
+    /**
+     * AI 문구를 한 번만 받는다. 같은 사용자의 같은 일정 미리보기가 동시에 오면(개발 모드 React StrictMode의 두 번 실행,
+     * 버튼 두 번 누르기) 먼저 온 요청만 AI를 부르고 나머지는 그 결과를 기다려 같이 쓴다(크레딧·하루 한도를 두 번 쓰지 않게).
+     */
+    private Outcome phraseOnce(Long userId, String hash, Plan plan) {
+        String key = userId + ":" + hash;
+        CompletableFuture<Outcome> mine = new CompletableFuture<>();
+        CompletableFuture<Outcome> running = inFlight.putIfAbsent(key, mine);
+        if (running != null) {
+            return running.join();
+        }
+        try {
+            Outcome o = phraser.phrase(userId, readTx.execute(s -> lines(userId, plan)));
+            if (o.ai()) { // 실패는 보관하지 않는다(다음 미리보기에서 다시 시도)
+                phrased.put(userId, new Phrased(hash, o, Instant.now(clock)));
+            }
+            mine.complete(o); // 보관한 뒤에 알린다: 그 사이 새로 온 요청은 보관본을 쓴다
+            return o;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(key, mine);
+        }
     }
 
     /** 서버가 다시 계산한 결과가 미리보기와 같을 때만 저장한다. 브라우저가 보낸 일정은 믿지 않는다. */

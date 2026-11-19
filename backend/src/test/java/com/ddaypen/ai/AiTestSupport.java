@@ -26,6 +26,7 @@ public class AiTestSupport {
         public long outputTokens = 50;
         public String failCode; // null이 아니면 complete가 실패(RATE_LIMIT = 공급자 429, CREDIT = 402, AUTH = 401)
         public AiProvider.Billing billing; // 응답에 붙일 실제 비용(게이트웨이 흉내), null이면 없음
+        public Runnable beforeReply; // 응답 직전에 실행(동시 호출 테스트에서 응답을 붙잡아 둘 때), null이면 없음
         public String verifyFailCode; // null이 아니면 verify가 실패
         public int readOnlyTxCalls; // 읽기 전용 트랜잭션 안에서 불린 횟수(PostgreSQL은 그 안에서 사용 기록 INSERT를 거부, H2는 통과)
 
@@ -41,6 +42,7 @@ public class AiTestSupport {
             outputTokens = 50;
             failCode = null;
             billing = null;
+            beforeReply = null;
             verifyFailCode = null;
             readOnlyTxCalls = 0;
         }
@@ -61,6 +63,9 @@ public class AiTestSupport {
             requests.add(request);
             if (org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
                 readOnlyTxCalls++;
+            }
+            if (beforeReply != null) {
+                beforeReply.run();
             }
             if (failCode != null) {
                 throw new ProviderException(failCode, "모의 실패");

@@ -168,6 +168,37 @@ class TaskPhrasingApiTest {
         }
 
         @Test
+        void 같은_미리보기가_동시에_오면_AI는_한_번만_부르고_결과를_같이_쓴다() throws Exception {
+            // 개발 모드 React StrictMode가 화면을 열 때 미리보기를 두 번 동시에 부른 일(2026-11-19 호출 기록)
+            List<Map<String, Object>> lines = linesOnce();
+            gemini.responses = new ArrayList<>(List.of(answer(lines, a -> a)));
+            java.util.concurrent.CountDownLatch called = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            gemini.beforeReply = () -> { // 첫 호출의 AI 응답을 붙잡아 두는 동안 두 번째 미리보기가 들어온다
+                called.countDown();
+                try {
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                java.util.concurrent.Callable<String> open = () -> preview().andReturn().getResponse().getContentAsString();
+                var first = pool.submit(open);
+                assertThat(called.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var second = pool.submit(open);
+                Thread.sleep(300); // 고치기 전에는 이 사이에 두 번째 요청이 AI를 또 불렀다
+                release.countDown();
+                assertThat(first.get(10, java.util.concurrent.TimeUnit.SECONDS)).contains("\"phrasing\":\"AI\"");
+                assertThat(second.get(10, java.util.concurrent.TimeUnit.SECONDS)).contains("\"phrasing\":\"AI\"");
+            } finally {
+                pool.shutdownNow();
+            }
+            assertThat(gemini.requests).hasSize(1);
+        }
+
+        @Test
         void 날짜를_바꾼_응답은_버리고_한_번_재시도한_뒤_규칙_문구로_대체한다() throws Exception {
             List<Map<String, Object>> lines = linesOnce();
             String tampered = answer(lines, a -> {
