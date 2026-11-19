@@ -42,7 +42,7 @@ docs/       PRD 등 문서
 - 일정의 날짜·시간 배분(생성·재조정)은 **AI 없이 규칙 기반 로직**으로 처리한다. AI는 (1) 메모 해석·구조화, (2) 학습 항목 문구와 배치 이유 작성에만 쓴다. (PRD 섹션 6·9)
 - 일정 배분 규칙은 **`docs/schedule-rules.md`(승인됨)**를 따른다. 규칙·계수를 바꾸면 이 문서를 먼저 고친다.
 - 일정 엔진은 `backend/.../schedule/ScheduleEngine.java`(DB·AI 없는 순수 계산, 생성·재조정 공용). 조정 값은 `ScheduleRules`(기본값 = 문서 5장, `ddaypen.schedule.*`로 변경). 문서 4장 예시는 `ScheduleEngineTest`에 그대로 있다. 규칙을 바꾸면 테스트의 예시도 함께 고친다. 추가 복습(R14)은 종류 `REVIEW` + 이유 코드 `EXTRA_REVIEW`로 구분하고, 기본 배치가 끝난 뒤 남는 시간에만 넣는다(재조정 때 가장 먼저 줄어듦).
-- AI 호출은 반드시 `ai/AiGateway.call(사용자, 기능, 요청)`을 거친다. 경로: 본인 키(Claude, `AnthropicProvider`) → 서비스 기본 AI(Gemini 무료 티어, `GeminiProvider`: 끔·월 예산 0·키 없음·429 잠시 닫힘·서비스 전체 상한·사용자별 하루 한도 확인, 보내기 전 `PiiMasker`로 개인정보 형태 가림) → 막히면 선택지 응답(429/503 + `options`: `ASK_MY_AI`·`CONTINUE_WITHOUT_AI`·`RETRY_TOMORROW`)을 프론트 `components/AiLimitDialog.jsx`가 보여 주고 "내 AI에 물어보기"(기본)나 "AI 없이 규칙으로"로 이어 간다. 호출마다 `ai_usage_logs`에 기록(원문 없음). 수치는 모두 `ddaypen.ai.*` 설정 값. 테스트는 `AiTestSupport`의 모의 공급자(gemini·claude)를 쓰고 실제 API를 부르지 않는다. 실제 키 확인 절차는 `docs/ai-setup.md`.
+- AI 호출은 반드시 `ai/AiGateway.call(사용자, 기능, 요청)`을 거친다. 경로: 본인 키(등록 때 고른 Claude `AnthropicProvider`·Gemini `GeminiProvider`·GPT `OpenAiCompatibleProvider`(OPENAI)) → 서비스 기본 AI(`ddaypen.ai.default.provider`: Gemini 무료 티어 또는 학교 API Gateway `OpenAiCompatibleProvider`(GATEWAY, 개발·시연용). 끔·키나 모델 없음·월 예산 0·429/402/401 잠시 닫힘·서비스 전체 상한·사용자별 하루 한도 확인, 보내기 전 `PiiMasker`로 개인정보 형태 가림) → 막히면 선택지 응답(429/503 + `options`: `ASK_MY_AI`·`CONTINUE_WITHOUT_AI`·`RETRY_TOMORROW`)을 프론트 `components/AiLimitDialog.jsx`가 보여 주고 "내 AI에 물어보기"(기본)나 "AI 없이 규칙으로"로 이어 간다. 호출마다 `ai_usage_logs`에 기록(원문 없음, 게이트웨이는 응답 billing의 실제 비용·차감 크레딧). 수치는 모두 `ddaypen.ai.*` 설정 값(공급자별 모델·주소는 `ddaypen.ai.providers.*`). **기본 프로필은 서비스 기본 AI가 꺼져 있고 `demo` 프로필(`application-demo.properties`)에서만 게이트웨이로 켠다.** 테스트는 `AiTestSupport`의 모의 공급자(gemini·claude·gpt·gatewayAi)를 쓰고 실제 API를 부르지 않는다(HTTP 공급자는 `OpenAiCompatibleProviderTest`가 JDK 모의 서버로). 게이트웨이 잔액·모델 점검은 `node scripts/gateway-check.mjs credits|models`. 실제 키 확인 절차는 `docs/ai-setup.md`.
 - 메모(`note/`): 메모마다 `POST /api/notes/{id}/analyze`(mode AI·RULE)로 분석해 메모에 저장(상태 NONE → ANALYZED → CONFIRMED, 같은 입력이면 재사용, 고치면 초기화). AI는 `AiMemoAnalyzer`가 결과를 검증(메모에 없는 근거·항목은 버림, 형식 오류 1회 재시도, 실패 시 기존 값 유지), 규칙은 `RuleMemoAnalyzer` 순수 계산. 프롬프트는 `resources/prompts/memo-analysis.*.txt`(코드에 문구를 두지 않음). 규칙 표현 사전은 `application.yml`의 `ddaypen.memo-rules.*`(한글이라 .properties가 아닌 YAML). **확인 전 결과는 범위 항목·일정에 반영하지 않는다**: `POST /api/notes/{id}/confirm`에서 서버가 반영한다(제안 그대로면 출처 AI·RULE·MY_AI, 사용자가 바꾼 값·직접 추가는 MANUAL, AI가 새로 만든 항목은 AI 또는 MY_AI).
 - "내 AI에 물어보기"(`exchange/`): AiProvider가 아닌 별도 흐름. `POST /api/notes/{id}/exchange`(요청 ID + 프롬프트) → 사용자가 AI 채팅 앱에 붙여 넣음 → `POST /api/notes/{id}/exchange/import`(답 붙여 넣기). `ManualExchange`가 요청 ID(사용자·대상에 묶음, 만료, 성공 1회, 입력 지문)·분당 제한·JSON 추출(`PastedJson`)을 맡고, 작업별 프롬프트·스키마는 `ExchangeTask` 구현체(지금은 `note/MemoAnalysisTask`)가 맡는다. 프롬프트는 서비스 AI와 같은 파일 + `prompts/exchange-manual.txt`. 검증은 `MemoAnalysisValidator`(서비스 AI는 LENIENT, 붙여 넣은 답은 STRICT: 틀린 곳을 `problems`로 돌려줌, 근거 못 찾으면 `needsEvidenceCheck`). 서비스 AI 기록·한도·예산과 무관하고, 프롬프트·붙여 넣은 원문은 저장·로그하지 않는다. 수치는 `ddaypen.exchange.*`. AI 앱 열기 버튼은 `pages/notes/aiApps.js`(프리필 확인 결과 주석, PRD 오픈 이슈).
 - 일정 API: `POST /api/schedule/preview`(저장 안 함) → `POST /api/schedule/accept`(`previewHash`로 같은 결과인지 서버가 다시 계산해 확인). 항목은 `GET /api/tasks`, 체크·고정은 `PATCH /api/tasks/{id}`. 범위 항목은 과목 저장 때 `exam.scopeItems`로, 또는 `PUT /api/subjects/{id}/scope-items`(목록 전체 교체, AI 분석 확정도 이 API).
@@ -83,7 +83,7 @@ docs/       PRD 등 문서
 ### 백엔드 (`backend/`, Spring Boot 4 · Gradle)
 
 - 빌드: `./gradlew build`
-- 실행: `./gradlew bootRun` → http://localhost:8080/api/health
+- 실행: `./gradlew bootRun` → http://localhost:8080/api/health (서비스 기본 AI 꺼짐). 시연(게이트웨이 AI 켬): `./gradlew bootRun --args="--spring.profiles.active=demo"`
 - 테스트: `./gradlew test` (PostgreSQL 없이 H2 메모리 DB로 동작, `test` 프로필)
 - DB 스키마: Flyway (`src/main/resources/db/migration`). 엔티티를 바꾸면 새 `V<n>__*.sql`을 추가한다(`ddl-auto=validate`).
 - 개발 환경 메일: 실제로 보내지 않고 백엔드 로그에 인증·재설정 링크를 출력한다(`LoggingEmailSender`, `prod` 프로필에선 꺼짐).
@@ -107,6 +107,7 @@ docs/       PRD 등 문서
 | `DDAYPEN_DB_PASSWORD` | DB 비밀번호 |
 | `DDAYPEN_APP_BASE_URL` | 인증·재설정 메일 링크의 프론트 주소 (기본 `http://localhost:5173`) |
 | `DDAYPEN_AI_DEFAULT_API_KEY` | 서비스 기본 AI(Gemini API 무료 티어) 키. 비우면 무료 AI 없이 규칙 기반 기능만 동작 |
+| `DDAYPEN_AI_GATEWAY_API_KEY` | 학교(국립목포대학교) API Gateway 키. `demo` 프로필에서 서비스 기본 AI로 쓴다(개발·시연용, 공개 배포에 넣지 않음) |
 | `DDAYPEN_AI_KEY_SECRET` | 사용자 AI 키 암호화용 AES-256 키(base64 32바이트, 예: `openssl rand -base64 32`). 바꾸면 저장된 키를 풀 수 없음 |
 
 ## 권한 규칙
@@ -124,6 +125,6 @@ docs/       PRD 등 문서
 - 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
 - 플래너(`pages/planner/PlannerPages.jsx`: 오늘·날짜별·과목별, 일정 미리보기 `/planner/new`)와 캘린더(`pages/calendar/CalendarPage.jsx`)는 `pages/planner/tasks.js`의 `useTasks()`(불러오기·체크·고정)와 `TaskList`·`ProgressBar`를 같이 쓴다. 홈·과목 탭의 진도율도 같다.
 - 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
-- 설정 화면은 박스 5개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · AI 연동(`#ai`, 서비스 무료 AI·내 AI에 물어보기 안내, 접어 둔 "고급"에 본인 키 등록·해제와 요금 안내) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
+- 설정 화면은 박스 5개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · AI 연동(`#ai`, 서비스 무료 AI·내 AI에 물어보기 안내, 접어 둔 "고급"에 본인 키(Claude·Gemini·GPT 선택) 등록·해제와 요금 안내) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`
