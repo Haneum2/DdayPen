@@ -45,8 +45,9 @@ Gemini 무료 티어로 시연하려면 demo 프로필에서 `ddaypen.ai.default
 | `ddaypen.ai.default.monthly-budget-krw` | `10000` (`3000`) | 이번 달 비용 상한(원). 게이트웨이는 응답의 **실제 비용**(`billing.cost_krw`) 합계로, Gemini는 단가 추정(무료 티어는 0)으로 센다. `0`이면 끈 것과 같음 |
 | `ddaypen.ai.default.service-daily-limit` / `service-monthly-limit` | 1000 / 20000 (50 / 500) | 서비스 전체 호출 상한. 공급자 한도보다 낮게 |
 | `ddaypen.ai.daily-limit.memo-analysis` / `task-phrasing` | 20 / 10 (5 / 3) | 사용자 한 명의 하루 횟수 |
+| `ddaypen.ai.default.input-usd-per-mtok` / `output-usd-per-mtok` / `usd-krw` | 0 / 0 / 1400 (0.10 / 0.50 / 1450) | 응답에 billing이 없을 때 비용 추정에 쓰는 단가와 환율. demo는 게이트웨이 모델의 정가 |
 | `ddaypen.ai.default.cooldown-seconds` | 600 | 공급자가 429·402·401을 준 뒤 다시 부르지 않을 시간 |
-| `ddaypen.ai.providers.gateway.model` | (비어 있음) | 게이트웨이 모델. `node scripts/gateway-check.mjs models`로 단가를 보고 고른다. **비어 있으면 게이트웨이는 꺼진 것과 같다** |
+| `ddaypen.ai.providers.gateway.model` | `claude-haiku-5-5` | 게이트웨이 모델(2026-11-19 선택, 100만 토큰당 입력 $0.10, 출력 $0.50). 바꿀 때는 `node scripts/gateway-check.mjs models`로 단가를 본다. **비우면 게이트웨이는 꺼진 것과 같다** |
 | `ddaypen.ai.providers.gateway.base-url` | `https://factchat-cloud.mindlogic.ai/v1/gateway` | 게이트웨이 주소 |
 | `ddaypen.ai.providers.gemini.model` | `gemini-3.5-flash-lite` | 무료 티어가 있는 다른 모델로 바꿀 때(가격표에서 "Free of charge" 확인). 2026-11-19 확인: `gemini-3.8-flash`는 짧은 요청도 60초 넘게 응답이 없었고, `gemini-3.5-flash`는 "요청 폭주(503)"였고, flash-lite 계열은 2~4초. 본인 Gemini 키도 이 모델을 쓴다 |
 | `ddaypen.ai.providers.anthropic.model` | `claude-haiku-5-5` | 본인 Claude 키의 모델 |
@@ -81,7 +82,14 @@ Gemini 무료 티어로 시연하려면 demo 프로필에서 `ddaypen.ai.default
    from ai_usage_logs order by id desc limit 5;
    ```
    `SERVICE | GATEWAY | <모델>`과 `cost_krw`·`deducted_credit`가 찍히면 된다. 계정에 크레딧 환산율이 없으면 billing이 오지 않는다. 그때는 `cost_usd`·`deducted_credit`가 비고, `cost_krw`는 추정 값(단가 0이면 0)이다.
-7. 2번을 다시 실행해 남은 크레딧이 6번의 `deducted_credit`만큼 줄었는지 본다.
+7. 2번을 다시 실행해 남은 크레딧이 줄었는지 본다.
+
+**2026-11-19 실제 키로 확인한 것** (`claude-haiku-5-5`, 직접 호출 4회)
+
+- `POST /chat/completions/` 200, 1.8~2.8초. 응답 필드는 OpenAI 형식(`choices[0].message.content`, `usage.prompt_tokens`·`completion_tokens`)이다.
+- **이 계정은 응답에 `billing`이 오지 않는다**(모델 목록에도 환율·크레딧 환산율 칸이 없음). 그래서 호출 기록의 `cost_usd`·`deducted_credit`는 비고, `cost_krw`는 demo의 단가(0.10/0.50, 1달러 1,450원)로 추정한다.
+- 크레딧은 **정가 0.001달러당 1크레딧**으로 빠졌다(4회 정가 합계 0.000723달러 → 0.72크레딧). 월 할당 4,000크레딧은 약 4달러, 대략 5,800원어치다. demo 월 예산 3,000원은 그 절반쯤이다.
+- `claude-haiku-5-5`는 답하기 전에 **보이지 않는 생각 토큰**을 쓴다. 짧은 JSON 답에도 출력이 300~400토큰이었고, `max_tokens: 200`으로 부르면 200토큰을 다 쓰고 **빈 답**이 왔다. `reasoning_effort`(none·low)를 보내도 줄지 않았다. 우리 요청의 출력 상한(메모 분석 4,096, 일정 문구 8,192)은 충분하다. 줄이면 빈 답이 올 수 있다.
 
 오류가 났을 때(게이트웨이 문서의 오류 가이드 기준):
 
