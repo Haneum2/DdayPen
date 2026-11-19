@@ -24,10 +24,15 @@ public record MemoAnalysis(List<Item> items, List<Caution> cautions, List<String
 
     /**
      * note: 사용자가 직접 봐야 하는 이유(규칙 분석, 없으면 null).
-     * needsEvidenceCheck: 근거 문장이 메모 원문에서 확인되지 않음(내 AI 결과: 버리지 않고 "근거 확인 필요"로 보여 준다)
+     * needsEvidenceCheck: 근거 문장이 메모 원문에서 확인되지 않음(내 AI 결과: 버리지 않고 "근거 확인 필요"로 보여 준다).
+     * Boolean인 이유: 이 값이 생기기 전에 저장된 JSON에는 없다. Jackson 3는 없는 값을 boolean에 넣지 못하고 실패하므로 null을 false로 바꾼다.
      */
     public record Item(Long scopeItemId, String newName, Importance importance, Format examFormat, List<String> evidence,
-            String note, boolean needsEvidenceCheck) {
+            String note, Boolean needsEvidenceCheck) {
+
+        public Item {
+            needsEvidenceCheck = Boolean.TRUE.equals(needsEvidenceCheck);
+        }
 
         public Item(Long scopeItemId, String newName, Importance importance, Format examFormat, List<String> evidence,
                 String note) {
@@ -35,7 +40,11 @@ public record MemoAnalysis(List<Item> items, List<Caution> cautions, List<String
         }
     }
 
-    public record Caution(String text, List<String> evidence, boolean needsEvidenceCheck) {
+    public record Caution(String text, List<String> evidence, Boolean needsEvidenceCheck) {
+
+        public Caution {
+            needsEvidenceCheck = Boolean.TRUE.equals(needsEvidenceCheck);
+        }
 
         public Caution(String text, List<String> evidence) {
             this(text, evidence, false);
