@@ -99,11 +99,13 @@ export function SignupPage() {
     setBusy(true)
     setSubmitError(null)
     try {
-      const { email } = await api('/auth/signup', {
+      const { email, emailVerified } = await api('/auth/signup', {
         method: 'POST',
         body: { loginId: form.loginId, password: form.password, email: form.email },
       })
-      navigate('/signup/sent', { state: { email } })
+      // 시연 기간 인증 생략이 켜져 있으면(서버 설정) 메일 없이 바로 로그인 화면으로
+      if (emailVerified) navigate('/login', { state: { notice: '가입이 끝났어요. 로그인해 주세요.' } })
+      else navigate('/signup/sent', { state: { email } })
     } catch (err) {
       if (err.data?.field) setErrors({ [err.data.field]: err.data.message })
       else setSubmitError(errorMessage(err))
@@ -232,6 +234,7 @@ export function VerifyEmailPage() {
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const notice = useLocation().state?.notice
   const { refresh } = useSession()
   const [form, setForm] = useState({ loginId: '', password: '' })
   const [error, setError] = useState(null) // { message, unverifiedEmail? }
@@ -260,6 +263,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="로그인">
+      {notice && !error && <Notice>{notice}</Notice>}
       <form onSubmit={submit} noValidate>
         <TextInput label="아이디" autoComplete="username" autoCapitalize="none" value={form.loginId} onChange={set('loginId')} />
         <TextInput

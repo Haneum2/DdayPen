@@ -63,9 +63,10 @@ public class AuthController {
             @Pattern(regexp = AuthService.PASSWORD_PATTERN, message = AuthService.PASSWORD_RULE) String newPassword) {
     }
 
-    record UserResponse(String loginId, String email) {
+    /** emailVerified: 가입 직후 바로 로그인할 수 있는지(시연용 인증 생략이 켜져 있으면 true) */
+    record UserResponse(String loginId, String email, boolean emailVerified) {
         static UserResponse of(User user) {
-            return new UserResponse(user.getLoginId(), user.getEmail());
+            return new UserResponse(user.getLoginId(), user.getEmail(), user.isEmailVerified());
         }
     }
 

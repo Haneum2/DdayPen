@@ -15,6 +15,7 @@ function renderAt(path, element) {
       <Routes>
         <Route path={path} element={element} />
         <Route path="/signup/sent" element={<p>메일 보냄 화면</p>} />
+        {path !== '/login' && <Route path="/login" element={<LoginPage />} />}
         <Route path="/" element={<p>홈 화면</p>} />
       </Routes>
     </MemoryRouter>,
@@ -75,6 +76,30 @@ test('가입: 중복 확인 후 제출하면 인증 안내 화면으로 간다',
   const [url, init] = fetchMock.mock.calls.at(-1)
   expect(url).toBe('/api/auth/signup')
   expect(JSON.parse(init.body)).toEqual({ loginId: 'student1', password: 'secret1234', email: 's1@example.com' })
+})
+
+test('가입: 시연용 인증 생략이 켜져 있으면 메일 안내 대신 로그인 화면으로 간다', async () => {
+  document.cookie = 'XSRF-TOKEN=t'
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation(async (url) =>
+      url.startsWith('/api/auth/check-id')
+        ? json(200, { available: true })
+        : json(201, { loginId: 'student1', email: 's1@example.com', emailVerified: true }),
+    ),
+  )
+  renderAt('/signup', <SignupPage />)
+  type('아이디', 'student1')
+  fireEvent.click(screen.getByRole('button', { name: '중복 확인' }))
+  await screen.findByText('사용할 수 있는 아이디예요.')
+  type('비밀번호', 'secret1234')
+  type('비밀번호 확인', 'secret1234')
+  type('이메일', 's1@example.com')
+  fireEvent.click(screen.getByRole('button', { name: '가입하기' }))
+
+  expect(await screen.findByRole('status')).toHaveTextContent('가입이 끝났어요. 로그인해 주세요.')
+  expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument()
+  expect(screen.queryByText('메일 보냄 화면')).not.toBeInTheDocument()
 })
 
 test('로그인: 미인증 계정이면 안내와 인증 메일 재발송 버튼을 보여 준다', async () => {

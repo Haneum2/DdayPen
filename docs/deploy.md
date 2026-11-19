@@ -32,6 +32,7 @@ Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다.
 | `DDAYPEN_AI_DEFAULT_API_KEY` | (비움) | 넣지 않는다(서비스 AI 끔, 5.3) |
 | `DDAYPEN_AI_GATEWAY_API_KEY` | (비움) | **넣지 않는다**(학교 게이트웨이는 공개 서비스 사용 확인 전) |
 | `PORT` | (비움) | 넣지 않는다. Render는 10000번으로 보내고 앱도 기본 10000이다 |
+| `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` | (비움) | **시연 기간에만** `true`. 가입하면 메일 없이 바로 로그인(5.2). 시연이 끝나면 지운다 |
 
 로컬 `backend/.env`는 이미지에 들어가지 않는다(`.dockerignore`).
 
@@ -94,7 +95,7 @@ PC 브라우저와 **휴대폰 브라우저(안드로이드 Chrome, 아이폰 Sa
 - [ ] `https://<서비스>.onrender.com`이 자물쇠(HTTPS)와 함께 열리고 스플래시 → 온보딩이 나온다
 - [ ] 주소창에 `/planner`를 직접 치거나 새로고침해도 화면이 열린다(404가 아님)
 - [ ] **가입:** 아이디·비밀번호·이메일 입력 → "메일을 확인해 주세요" 화면(메일은 보류라 실제로 오지 않음)
-- [ ] **인증(관리자):** 5.2의 SQL로 그 계정을 인증 처리
+- [ ] **인증:** 인증 생략을 켰으면 "가입이 끝났어요. 로그인해 주세요"와 함께 로그인 화면으로 간다. 껐으면 5.2의 SQL로 관리자가 인증 처리
 - [ ] **로그인** → 홈. 개발자 도구 → Application → Cookies에서 `SESSION`이 `Secure`·`HttpOnly`인지
 - [ ] 설정 → 학습자 설정에서 요일별 공부 시간 저장
 - [ ] **과목 추가:** 시험 날짜(휠 피커)·범위 항목
@@ -124,7 +125,12 @@ select version, description, success from flyway_schema_history order by install
 ### 5.2 이메일 (보류 중)
 
 - prod에서는 `DisabledEmailSender`가 동작한다. 메일을 보내지 않고, 인증·재설정 링크와 받는 주소도 로그에 남기지 않는다(로그에는 `mail disabled` 한 줄만).
-- **가입한 사람 인증 처리(관리자):**
+- **시연 기간에는 인증을 생략할 수 있다(추천):** Render 서비스 → **Environment**에 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` = `true`를 넣고 저장한다. Render가 서버를 다시 시작한다.
+  - 가입하면 메일 없이 바로 정식 계정이 되어 로그인 화면으로 간다.
+  - 켜기 전에 가입해 인증을 못 한 사람도 비밀번호가 맞게 로그인하면 그때 인증된다.
+  - 켜져 있으면 서버 로그에 `email verification is SKIPPED (demo only)` 경고가 시작할 때마다 남는다.
+  - **시연이 끝나면 이 환경 변수를 지운다.** 켜 둔 동안에는 남의 이메일 주소로도 가입할 수 있다.
+- **인증 생략을 끈 상태에서 가입한 사람 인증 처리(관리자):**
 
 ```sql
 update users set email_verified = true where login_id = '<아이디>';

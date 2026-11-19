@@ -40,10 +40,18 @@ public class AuthService {
     private final EmailSender emailSender;
     private final String appBaseUrl;
     private final UserSessions sessions;
+    /** 시연 기간에만: 가입하면 바로 인증된 계정(메일 없음). 메일 발송이 보류인 배포에서 쓴다. 시연이 끝나면 끈다 */
+    private final boolean skipEmailVerification;
 
     public AuthService(UserRepository users, AuthTokenRepository tokens, PasswordEncoder passwordEncoder,
-            EmailSender emailSender, @Value("${ddaypen.app-base-url}") String appBaseUrl, UserSessions sessions) {
+            EmailSender emailSender, @Value("${ddaypen.app-base-url}") String appBaseUrl, UserSessions sessions,
+            @Value("${ddaypen.auth.skip-email-verification:false}") boolean skipEmailVerification) {
         this.sessions = sessions;
+        this.skipEmailVerification = skipEmailVerification;
+        if (skipEmailVerification) {
+            org.slf4j.LoggerFactory.getLogger(AuthService.class).warn(
+                    "email verification is SKIPPED (demo only): turn off ddaypen.auth.skip-email-verification after the demo");
+        }
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
@@ -79,7 +87,12 @@ public class AuthService {
         if (users.existsByEmail(email)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "이미 가입된 이메일이에요. 로그인하거나 비밀번호를 재설정해 주세요.");
         }
-        User user = users.save(new User(loginId, email, passwordEncoder.encode(password)));
+        User user = new User(loginId, email, passwordEncoder.encode(password));
+        if (skipEmailVerification) { // 시연용: 메일 없이 바로 정식 계정
+            user.verifyEmail();
+            return users.save(user);
+        }
+        user = users.save(user);
         sendVerificationMail(user, Instant.now());
         return user;
     }
@@ -114,6 +127,9 @@ public class AuthService {
             throw badCredentials();
         }
         user.resetLoginFailures();
+        if (!user.isEmailVerified() && skipEmailVerification) {
+            user.verifyEmail(); // 시연용: 스위치를 켜기 전에 가입해 인증을 못 한 계정도 로그인하며 인증 처리
+        }
         // 비밀번호가 맞을 때만 인증 여부를 알려 준다(이메일도 이때만 돌려준다).
         if (!user.isEmailVerified()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
