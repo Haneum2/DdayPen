@@ -1,0 +1,203 @@
+# 배포 (Render)
+
+디데이펜을 Render에 올려 휴대폰 브라우저에서 쓰는 절차다. **명령은 직접 실행한다.** 비밀 값은 Render 화면의 환경 변수에만 넣고 저장소에는 넣지 않는다.
+
+## 1. 구성 (2026-11-19 결정)
+
+| 항목 | 선택 | 메모 |
+| --- | --- | --- |
+| 호스팅 | Render 무료 웹 서비스(Docker) + 무료 PostgreSQL, 싱가포르 리전 | `render.yaml`(Blueprint)로 두 개를 한 번에 만든다 |
+| 구조 | **한 서버로 묶기** | `Dockerfile`이 프론트를 빌드해 백엔드 jar의 `static/`에 넣는다. 주소가 하나라 CORS가 필요 없다 |
+| 메일 | **보류** | 무료 웹 서비스는 메일 포트(465·587)가 막혀 있다. 가입 인증은 관리자가 DB에서 처리한다(5.2) |
+| 서비스 AI | **끔** | 규칙 분석·내 AI에 물어보기·본인 키만. 학교 게이트웨이는 학교 확인 전까지 demo에서만 |
+
+**무료 플랜의 한계 (Render 문서 기준, 2026-11-19 확인)**
+
+- 웹 서비스: 15분 동안 요청이 없으면 잠들고, 다음 첫 접속에 약 1분이 걸린다. 월 750시간까지 쓸 수 있다.
+  - 새벽 4시 미인증 계정 정리 같은 예약 작업은 서버가 잠들어 있으면 그날 건너뛴다.
+- PostgreSQL: 1GB이고 백업이 없다. **만든 지 30일 뒤 쓸 수 없게 되고, 그 뒤 14일이 지나면 데이터가 지워진다.** 시연 날짜를 거꾸로 계산해 DB를 만들고, 오래 쓰려면 유료로 바꾸거나 덤프로 옮긴다(6.3).
+- 계속 운영하려면 유료 웹(메일 가능)과 유료 DB(백업)로 바꾼다. 요금은 Render 요금표에서 확인한다.
+
+## 2. 환경 변수
+
+Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다. `render.yaml`로 만들면 아래 표의 "자동" 값은 Render가 채운다.
+
+| 이름 | 값 | 넣는 방법 |
+| --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` | 자동(`render.yaml`·`Dockerfile`) |
+| `DATABASE_URL` | (비움) | 자동. Render DB의 내부 주소(`postgres://…`)가 들어가고, 서버가 시작할 때 JDBC 주소로 바꿔 쓴다 |
+| `DDAYPEN_AI_KEY_SECRET` | (비움) | 자동. Render가 무작위 base64 32바이트로 한 번 만든다. **바꾸거나 지우면 사용자가 등록한 AI 키를 풀 수 없다** |
+| `DDAYPEN_APP_BASE_URL` | (비움) | 선택. 비우면 Render 주소(`RENDER_EXTERNAL_URL`, 예: `https://ddaypen.onrender.com`). 자체 도메인을 쓸 때만 넣는다 |
+| `DDAYPEN_DB_URL` / `DDAYPEN_DB_USERNAME` / `DDAYPEN_DB_PASSWORD` | (비움) | 쓰지 않는다. 다른 DB를 직접 연결할 때만 넣고, 그러면 `DATABASE_URL`보다 우선한다 |
+| `DDAYPEN_AI_DEFAULT_API_KEY` | (비움) | 넣지 않는다(서비스 AI 끔, 5.3) |
+| `DDAYPEN_AI_GATEWAY_API_KEY` | (비움) | **넣지 않는다**(학교 게이트웨이는 공개 서비스 사용 확인 전) |
+| `PORT` | (비움) | 넣지 않는다. Render는 10000번으로 보내고 앱도 기본 10000이다 |
+
+로컬 `backend/.env`는 이미지에 들어가지 않는다(`.dockerignore`).
+
+## 3. 배포 순서 (명령은 직접 실행)
+
+### 3.1 배포 전 확인 (로컬)
+
+```powershell
+# 백엔드 테스트
+cd backend
+.\gradlew.bat test
+# 프론트 테스트·린트·빌드
+cd ..\frontend
+npm test
+npm run lint
+npm run build
+```
+
+Docker가 있으면 이미지를 미리 확인한다(선택).
+
+```powershell
+cd ..
+docker build -t ddaypen .
+# 로컬 PostgreSQL로 실행해 보기: 값은 직접 채운다(명령 기록에 비밀번호가 남지 않게 주의)
+docker run --rm -p 10000:10000 -e DATABASE_URL="postgres://사용자:비밀번호@host.docker.internal:5432/ddaypen" -e DDAYPEN_AI_KEY_SECRET="base64 32바이트" ddaypen
+# 다른 창에서
+curl http://localhost:10000/api/health
+```
+
+### 3.2 GitHub에 올리기 (저장소가 아직 원격에 없음)
+
+GitHub에서 **비공개** 저장소를 만든 뒤:
+
+```powershell
+git remote add origin https://github.com/<계정>/<저장소>.git
+git push -u origin main
+```
+
+### 3.3 Render에서 만들기 (화면 조작)
+
+1. Render 가입 → GitHub 연결.
+2. **New → Blueprint** → 저장소 선택 → `render.yaml`을 읽어 웹 서비스 `ddaypen`과 DB `ddaypen-db`를 보여 준다 → **Apply**.
+3. 서비스의 **Logs**에서 다음을 확인한다.
+   - `The following 1 profile is active: "prod"`
+   - Flyway: `Successfully applied 13 migrations to schema "public", now at version v13`(처음 한 번)
+   - `Started BackendApplication`
+4. 상태 확인:
+
+```powershell
+curl https://<서비스 이름>.onrender.com/api/health
+# {"status":"UP","db":"UP"}
+```
+
+이후에는 `main`에 push할 때마다 자동으로 다시 배포된다(`autoDeployTrigger: commit`).
+
+## 4. 배포 후 확인 체크리스트
+
+PC 브라우저와 **휴대폰 브라우저(안드로이드 Chrome, 아이폰 Safari)** 에서 각각 확인한다. 무료 플랜이라 첫 접속은 1분쯤 걸릴 수 있다.
+
+- [ ] `https://<서비스>.onrender.com`이 자물쇠(HTTPS)와 함께 열리고 스플래시 → 온보딩이 나온다
+- [ ] 주소창에 `/planner`를 직접 치거나 새로고침해도 화면이 열린다(404가 아님)
+- [ ] **가입:** 아이디·비밀번호·이메일 입력 → "메일을 확인해 주세요" 화면(메일은 보류라 실제로 오지 않음)
+- [ ] **인증(관리자):** 5.2의 SQL로 그 계정을 인증 처리
+- [ ] **로그인** → 홈. 개발자 도구 → Application → Cookies에서 `SESSION`이 `Secure`·`HttpOnly`인지
+- [ ] 설정 → 학습자 설정에서 요일별 공부 시간 저장
+- [ ] **과목 추가:** 시험 날짜(휠 피커)·범위 항목
+- [ ] 메모 작성 → "AI 없이 규칙으로" 분석 → 확인하고 반영
+- [ ] **일정 생성:** 플래너 → 일정 만들기 → 미리보기("기본 문구로 보여 드려요": 서비스 AI 꺼짐) → 이대로 저장 → 오늘 할 일 체크
+- [ ] **재조정:** 과목의 시험 날짜를 바꿈 → 플래너에 "일정에 반영되지 않은 변경이 있어요" → 변경 전·후 화면 → "그대로 두기"(바뀌지 않음) → 다시 들어가 "이대로 바꾸기"
+- [ ] 캘린더 주간·월간, 다크 모드
+- [ ] Render에서 **Manual Deploy → Restart service** 뒤에도 로그인이 유지된다(세션 DB 저장)
+- [ ] 로그아웃 → 다시 로그인
+- [ ] 휴대폰: 하단 바 5칸이 가려지지 않는지, 날짜·시간 휠, 버튼 터치 크기, 가로 스크롤 없음
+
+## 5. 설정 상세
+
+### 5.1 운영 PostgreSQL과 Flyway
+
+- 연결: `render.yaml`이 DB의 내부 주소를 `DATABASE_URL`로 넣는다. 서버가 시작할 때 `backend/.../web/DatabaseUrl`이 이를 JDBC 주소·사용자·비밀번호로 바꾼다(값은 로그에 남기지 않음).
+- 마이그레이션: 서버가 켜질 때 Flyway가 `db/migration`의 V1~를 자동으로 적용한다. 따로 실행할 명령은 없다. 스키마 검증(`ddl-auto=validate`)이 맞지 않으면 서버가 시작되지 않고, 이전 배포가 계속 동작한다.
+- 직접 들여다보기: Render DB 페이지 → **Connect → External Connection** 주소(외부 접속용, 비밀 값)로 접속한다.
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" "<External Database URL>"
+```
+```sql
+select version, description, success from flyway_schema_history order by installed_rank;
+```
+
+### 5.2 이메일 (보류 중)
+
+- prod에서는 `DisabledEmailSender`가 동작한다. 메일을 보내지 않고, 인증·재설정 링크와 받는 주소도 로그에 남기지 않는다(로그에는 `mail disabled` 한 줄만).
+- **가입한 사람 인증 처리(관리자):**
+
+```sql
+update users set email_verified = true where login_id = '<아이디>';
+```
+
+- 비밀번호 재설정 메일도 가지 않는다. 시연 기간에는 비밀번호를 잊으면 계정을 지우고 다시 가입하도록 안내한다.
+- 미인증 계정은 가입 15일 뒤 지워진다. 가입 요청은 그때그때 인증 처리한다.
+- **나중에 메일을 켤 때:** 웹 서비스를 유료 인스턴스로 바꾸고(SMTP 포트 허용), prod용 SMTP 발송기(Gmail 앱 비밀번호, `DDAYPEN_MAIL_*` 환경 변수)를 추가한다. 이건 별도 작업이다.
+
+### 5.3 서비스 AI와 월 예산 상한
+
+- `application-prod.properties`: `ddaypen.ai.default.enabled=false`, `ddaypen.ai.default.monthly-budget-krw=0`. 실수로 켜도 부르지 않는다.
+- 사용자는 "내 AI에 물어보기"(서비스 비용 0)와 본인 키(Claude·Gemini·GPT, `DDAYPEN_AI_KEY_SECRET`로 암호화 저장)를 쓸 수 있다.
+- 켜야 할 때(학교·약관 확인 뒤)는 코드 수정 없이 환경 변수로 덮어쓴다(환경 변수가 설정 파일보다 우선).
+
+| 환경 변수 | 예 |
+| --- | --- |
+| `DDAYPEN_AI_DEFAULT_ENABLED` | `true` |
+| `DDAYPEN_AI_DEFAULT_PROVIDER` | `GEMINI` |
+| `DDAYPEN_AI_DEFAULT_API_KEY` | (Gemini 키) |
+| `DDAYPEN_AI_DEFAULT_MONTHLYBUDGETKRW` | `3000` (월 예산 상한, 원) |
+| `DDAYPEN_AI_DAILYLIMIT_MEMOANALYSIS` / `…_TASKPHRASING` | `10` / `10` |
+
+Gemini 무료 티어는 약관상 18세 미만이 쓸 수 있는 앱에 쓸 수 없다(PRD 오픈 이슈).
+
+### 5.4 HTTPS
+
+- `*.onrender.com`은 Render가 인증서를 자동으로 붙인다. 접속 주소는 언제나 `https://`로 안내한다.
+- 앱 쪽: `server.forward-headers-strategy=framework`(Render 프록시 뒤의 원래 주소 인식), 세션 쿠키 `Secure`(`ddaypen.session.secure-cookie=true`)·`HttpOnly`·`SameSite=Lax`.
+- 자체 도메인: Render 서비스 → **Settings → Custom Domains**에서 추가하고 DNS를 연결하면 인증서는 자동으로 붙는다. 그 뒤 `DDAYPEN_APP_BASE_URL`을 그 주소로 넣는다.
+
+### 5.5 CORS
+
+- **설정하지 않는다.** 프론트와 API가 같은 주소(`https://<서비스>.onrender.com`, API는 `/api`)라서 브라우저가 교차 출처 요청을 하지 않는다. 그래서 로그인 쿠키·CSRF(`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더)가 개발 때와 똑같이 동작한다.
+- 나중에 프론트를 다른 주소로 떼어 내면 해야 할 일: CORS에서 그 출처만 허용(자격 증명 포함), 세션 쿠키를 `SameSite=None; Secure`로, CSRF 쿠키를 프론트에서 읽을 수 있게 할 방법(같은 상위 도메인 등)을 정한다.
+
+## 6. 장애 때 되돌리기
+
+### 6.1 앱 되돌리기
+
+- **빌드가 실패하거나 서버가 시작되지 않으면** 새 배포는 실패로 끝나고, 이전 배포가 그대로 동작한다(Render 문서). 로그에서 원인을 본다.
+- **배포는 됐는데 문제가 있으면:** 서비스 → **Deploys** → 정상이던 배포의 **Rollback** → **Rollback to this deploy**.
+  - 그 배포의 빌드 결과와 환경 변수로 다시 배포된다.
+  - **대시보드에서 롤백하면 자동 배포가 꺼진다.** 고친 뒤 **Settings**에서 다시 켠다.
+- 코드로 되돌리기(자동 배포가 켜져 있을 때):
+
+```powershell
+git revert <문제 커밋>
+git push
+```
+
+### 6.2 DB와 마이그레이션
+
+- 롤백은 **DB를 되돌리지 않는다.** 그래서 마이그레이션은 **추가만** 한다(열·표 추가, 기존 열 삭제·이름 변경 금지). 그러면 이전 버전 앱도 새 스키마에서 그대로 동작한다(Flyway는 앱이 모르는 새 버전을 무시하고, `validate`는 남는 열을 문제 삼지 않는다).
+- 마이그레이션이 잘못됐으면 되돌리는 SQL을 새 `V<n>__*.sql`로 만들어 **앞으로** 고친다. 적용된 파일은 고치지 않는다.
+
+### 6.3 백업과 복원 (무료 DB는 자동 백업이 없음)
+
+**새 마이그레이션이 있는 배포 전과 시연 전에는** 직접 덤프한다. 외부 접속 주소는 비밀 값이니 명령 기록·채팅에 남기지 않는다.
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" "<External Database URL>" -Fc -f ddaypen-20261119.dump
+```
+
+복원(덮어씀, 되돌릴 수 없으니 대상 DB를 확인한 뒤):
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -d "<External Database URL>" ddaypen-20261119.dump
+```
+
+**30일 만료 전에 옮기기:** 덤프 → Render에서 새 DB 만들기 → 새 DB에 복원 → 웹 서비스의 `DATABASE_URL`을 새 DB의 내부 주소로 바꾸고 다시 시작 → 확인 뒤 옛 DB 삭제.
+
+### 6.4 그 밖의 장애
+
+- 월 750시간을 다 쓰면 그 달 무료 서비스가 멈춘다. 대시보드의 사용량을 본다.
+- 사용자 AI 키를 못 푼다는 안내(`AI_KEY_UNREADABLE`)가 나오면 `DDAYPEN_AI_KEY_SECRET`이 바뀐 것이다. 원래 값으로 되돌리거나, 사용자에게 키를 다시 등록하게 한다.

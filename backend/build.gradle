@@ -38,3 +38,12 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// 배포용: -PwithFrontend 이면 프론트 빌드 결과(../frontend/dist)를 jar의 static/에 넣어 한 서버로 서비스한다(Dockerfile이 쓴다)
+if (project.hasProperty('withFrontend')) {
+	processResources {
+		from('../frontend/dist') {
+			into 'static'
+		}
+	}
+}

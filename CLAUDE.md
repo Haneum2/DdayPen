@@ -98,6 +98,13 @@ docs/       PRD 등 문서
 - 테스트: `npm test` (Vitest)
 - 린트: `npm run lint`
 
+### 배포 (Render, `docs/deploy.md`)
+
+- 한 서버로 서비스: `Dockerfile`이 프론트를 빌드해 `bootJar -PwithFrontend`로 jar의 `static/`에 넣는다. 화면 주소는 `web/SpaConfig`가 `index.html`로, 보안 설정은 `/api/**`만 로그인 필요(그 밖은 프론트 파일). 같은 주소라 CORS 설정 없음.
+- `prod` 프로필(`application-prod.properties`): 포트 `${PORT:10000}`, 프록시 헤더 인식, Secure 쿠키, 서비스 AI 끔·월 예산 0. DB는 `DATABASE_URL`(postgres://)을 시작할 때 JDBC로 바꾼다(`web/DatabaseUrl`, `DDAYPEN_DB_URL`이 있으면 그것이 우선).
+- 메일은 보류: prod는 `mail/DisabledEmailSender`(보내지 않고 토큰도 안 남김). 개발용 `LoggingEmailSender`는 prod가 아닐 때만.
+- `render.yaml`: 무료 웹(Docker, 싱가포르, `/api/health`) + 무료 PostgreSQL, `DDAYPEN_AI_KEY_SECRET`은 Render가 생성. 마이그레이션은 추가만(롤백해도 DB는 안 되돌아감).
+
 ### 환경 변수
 
 백엔드는 OS 환경 변수 또는 `backend/.env`(커밋 금지)를 읽는다. 형식은 `backend/.env.example` 참고.

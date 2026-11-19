@@ -23,7 +23,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/health", "/api/auth/**").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers("/api/**").authenticated()
+                        // 그 밖은 프론트 파일·화면 주소(한 서버로 서비스, web/SpaConfig). 데이터는 모두 /api 뒤에 있다
+                        .anyRequest().permitAll())
                 .securityContext(sc -> sc.securityContextRepository(contextRepository))
                 .csrf(csrf -> csrf.spa())
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

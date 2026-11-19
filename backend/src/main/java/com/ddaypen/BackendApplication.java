@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 public class BackendApplication {
 
 	public static void main(String[] args) {
+		com.ddaypen.web.DatabaseUrl.applyFrom(System.getenv()); // 배포: DATABASE_URL(postgres://…) → JDBC
 		SpringApplication.run(BackendApplication.class, args);
 	}
 
