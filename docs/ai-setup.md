@@ -44,7 +44,7 @@ Gemini 무료 티어로 시연하려면 demo 프로필에서 `ddaypen.ai.default
 | `ddaypen.ai.default.provider` | `GEMINI` (`GATEWAY`) | 서비스 기본 AI 공급자 |
 | `ddaypen.ai.default.monthly-budget-krw` | `10000` (`3000`) | 이번 달 비용 상한(원). 게이트웨이는 응답의 **실제 비용**(`billing.cost_krw`) 합계로, Gemini는 단가 추정(무료 티어는 0)으로 센다. `0`이면 끈 것과 같음 |
 | `ddaypen.ai.default.service-daily-limit` / `service-monthly-limit` | 1000 / 20000 (50 / 500) | 서비스 전체 호출 상한. 공급자 한도보다 낮게 |
-| `ddaypen.ai.daily-limit.memo-analysis` / `task-phrasing` | 20 / 10 (5 / 3) | 사용자 한 명의 하루 횟수 |
+| `ddaypen.ai.daily-limit.memo-analysis` / `task-phrasing` | 20 / 10 (5 / 10) | 사용자 한 명의 하루 횟수 |
 | `ddaypen.ai.default.input-usd-per-mtok` / `output-usd-per-mtok` / `usd-krw` | 0 / 0 / 1400 (0.10 / 0.50 / 1450) | 응답에 billing이 없을 때 비용 추정에 쓰는 단가와 환율. demo는 게이트웨이 모델의 정가 |
 | `ddaypen.ai.default.cooldown-seconds` | 600 | 공급자가 429·402·401을 준 뒤 다시 부르지 않을 시간 |
 | `ddaypen.ai.providers.gateway.model` / `reasoning-effort` | `gpt-6-luna` / `none` | 게이트웨이 모델(2026-11-19 후보 11개 비교 후 선택, 100만 토큰당 입력 $0.10, 출력 $0.50). 추론 모델이라 `none`이 꼭 필요하다(빼면 생각 토큰으로 비싸고 느려짐). 바꿀 때는 `node scripts/gateway-check.mjs models`로 단가를 본다. **모델을 비우면 게이트웨이는 꺼진 것과 같다** |
