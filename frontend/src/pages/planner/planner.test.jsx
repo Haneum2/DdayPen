@@ -217,6 +217,40 @@ test('미리보기 부족: 후보는 미리 체크되고, 빼고 다시 계산�
   expect(screen.getByText(/뺀 항목 1개/)).toBeInTheDocument()
 })
 
+test('미리보기: AI 문구와 배치 이유를 항목마다 보여 주고, 저장한 뒤 플래너 할 일에도 보인다', async () => {
+  const phrased = preview({
+    phrasing: 'AI',
+    phrasingCode: null,
+    tasks: [{ ...preview().tasks[0], detail: '<b>3장</b> 핵심 개념 정리하고 서술형 답안 써 보기', reason: { code: 'PACE', text: 'D-9 · 서술형 출제가 확인돼 먼저 배치' } }],
+  })
+  const saved = task(1, { detail: '3장 핵심 개념 정리하고 서술형 답안 써 보기', reasonText: 'D-9 · 서술형 출제가 확인돼 먼저 배치' })
+  stubApi({ ...signedIn, 'POST /schedule/preview': phrased, 'POST /schedule/accept': [saved], 'GET /tasks': [saved] })
+  renderAt('/planner/new')
+
+  const item = (await screen.findByText('3장 학습 · 1시간 20분')).closest('li')
+  expect(item).toHaveTextContent('<b>3장</b> 핵심 개념 정리하고 서술형 답안 써 보기') // 글자로만 넣는다
+  expect(item.querySelector('b')).toBeNull()
+  expect(item).toHaveTextContent('D-9 · 서술형 출제가 확인돼 먼저 배치')
+  expect(screen.queryByLabelText('문구 안내')).not.toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/schedule/accept')).toBe(false) // 수락 전에는 저장하지 않는다
+
+  const save = screen.getByRole('button', { name: '이대로 저장' })
+  await waitFor(() => expect(save).toBeEnabled())
+  fireEvent.click(save)
+  const row = (await screen.findByRole('checkbox', { name: '3장 학습 (1/2) · 1시간 20분' })).closest('li')
+  expect(row).toHaveTextContent('3장 핵심 개념 정리하고 서술형 답안 써 보기')
+  expect(row).toHaveTextContent('D-9 · 서술형 출제가 확인돼 먼저 배치')
+})
+
+test('미리보기: AI 한도에 걸리면 규칙 문구 그대로 보여 주고 이유를 알린다', async () => {
+  stubApi({ ...signedIn, 'POST /schedule/preview': preview({ phrasing: 'RULE', phrasingCode: 'AI_DAILY_LIMIT' }) })
+  renderAt('/planner/new')
+  const item = (await screen.findByText('3장 학습 · 1시간 20분')).closest('li')
+  expect(item).toHaveTextContent('D-9 · 중요도 높음 · 학습량 적음')
+  expect(screen.getByLabelText('문구 안내')).toHaveTextContent('오늘 AI 문구 횟수를 다 써서 기본 문구로 보여 드려요. 날짜와 시간은 그대로예요.')
+  expect(screen.getByRole('button', { name: '이대로 저장' })).toBeInTheDocument()
+})
+
 test('수락 직전에 일정이 바뀌었으면(409) 다시 계산해 보여 준다', async () => {
   let n = 0
   stubApi({

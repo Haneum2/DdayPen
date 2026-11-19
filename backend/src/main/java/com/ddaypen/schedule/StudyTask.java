@@ -47,6 +47,10 @@ public class StudyTask {
     @Column(nullable = false, length = 200)
     private String reasonText;
 
+    /** AI가 쓴 학습 내용 문구(단계 B). AI를 못 썼으면 null(제목·이유는 규칙 문구) */
+    @Column(length = 100)
+    private String detail;
+
     @Column(nullable = false)
     private boolean done;
 
@@ -56,7 +60,8 @@ public class StudyTask {
     protected StudyTask() {
     }
 
-    StudyTask(ScheduleEngine.Task t) {
+    /** phrase가 있으면 AI 문구와 이유를, 없으면 규칙 문구를 쓴다. 제목은 규칙 제목("3장 학습 (1/2)") 그대로 */
+    StudyTask(ScheduleEngine.Task t, TaskPhraser.Phrase phrase) {
         this.subjectId = t.subjectId();
         this.scopeItemId = t.scopeItemId();
         this.date = t.date();
@@ -64,7 +69,8 @@ public class StudyTask {
         this.title = t.title();
         this.minutes = t.minutes();
         this.reasonCode = t.reason().code();
-        this.reasonText = t.reason().text();
+        this.reasonText = phrase == null ? t.reason().text() : phrase.reason();
+        this.detail = phrase == null ? null : phrase.detail();
     }
 
     ScheduleEngine.ExistingTask toExisting() {
@@ -114,6 +120,10 @@ public class StudyTask {
 
     public String getReasonText() {
         return reasonText;
+    }
+
+    public String getDetail() {
+        return detail;
     }
 
     public boolean isDone() {

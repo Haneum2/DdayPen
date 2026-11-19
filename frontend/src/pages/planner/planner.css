@@ -144,8 +144,14 @@
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
 }
-.task--preview .task__meta {
+.task--preview .task__meta,
+.task--preview .task__detail {
   margin-left: 0;
+}
+/* AI 학습 내용 문구: 본문 글꼴, 체크 상자 폭만큼 들여 쓴다 */
+.task__detail {
+  margin: 0 0 var(--space-1) calc(34px + var(--space-3));
+  font-size: var(--text-sm);
 }
 .task__meta .dp-tag {
   font-size: var(--text-md);

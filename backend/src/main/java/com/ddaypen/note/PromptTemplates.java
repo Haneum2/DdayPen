@@ -17,13 +17,28 @@ public class PromptTemplates {
 
     static final String MEMO_SYSTEM = "prompts/memo-analysis.system.txt";
     static final String MEMO_USER = "prompts/memo-analysis.user.txt";
+    static final String PHRASING_SYSTEM = "prompts/task-phrasing.system.txt";
+    static final String PHRASING_USER = "prompts/task-phrasing.user.txt";
 
     private final String memoSystem;
     private final String memoUser;
+    private final String phrasingSystem;
+    private final String phrasingUser;
 
     public PromptTemplates() {
         this.memoSystem = read(MEMO_SYSTEM);
         this.memoUser = read(MEMO_USER);
+        this.phrasingSystem = read(PHRASING_SYSTEM);
+        this.phrasingUser = read(PHRASING_USER);
+    }
+
+    /** 일정 문구(단계 B) */
+    public String phrasingSystem() {
+        return phrasingSystem;
+    }
+
+    public String phrasingUser(Map<String, String> values) {
+        return fill(phrasingUser, values);
     }
 
     public String memoSystem() {

@@ -1,31 +1,46 @@
 package com.ddaypen.schedule;
 
 import com.ddaypen.common.ApiException;
+import com.ddaypen.note.MemoAnalysis;
+import com.ddaypen.note.NoteService;
 import com.ddaypen.schedule.ScheduleEngine.Day;
 import com.ddaypen.schedule.ScheduleEngine.Input;
 import com.ddaypen.schedule.ScheduleEngine.ItemIn;
 import com.ddaypen.schedule.ScheduleEngine.Plan;
+import com.ddaypen.schedule.ScheduleEngine.Reason;
 import com.ddaypen.schedule.ScheduleEngine.Shortage;
 import com.ddaypen.schedule.ScheduleEngine.SubjectIn;
 import com.ddaypen.schedule.ScheduleEngine.Task;
 import com.ddaypen.schedule.ScheduleEngine.TaskKey;
 import com.ddaypen.schedule.ScheduleEngine.Warning;
+import com.ddaypen.schedule.TaskPhraser.Line;
+import com.ddaypen.schedule.TaskPhraser.Outcome;
+import com.ddaypen.schedule.TaskPhraser.Phrase;
 import com.ddaypen.subject.Exam;
+import com.ddaypen.subject.Importance;
 import com.ddaypen.subject.SubjectService;
 import com.ddaypen.user.ProfileController.StudyMinutes;
 import com.ddaypen.user.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,28 +49,70 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ScheduleService {
 
-    /** 미리보기 결과. previewHash로 수락할 때 본 것과 같은 일정인지 확인한다. */
-    public record Preview(LocalDate start, List<Task> tasks, List<Day> days, Shortage shortage,
-            List<Warning> warnings, String previewHash) {
+    /**
+     * 미리보기 결과. previewHash로 수락할 때 본 것과 같은 일정인지 확인한다(규칙 일정만으로 계산, 문구는 넣지 않음).
+     * phrasing: 문구 출처 AI 또는 RULE. phrasingCode: RULE이 된 이유(AI_DAILY_LIMIT 등, 없으면 null)
+     */
+    public record Preview(LocalDate start, List<PreviewTask> tasks, List<Day> days, Shortage shortage,
+            List<Warning> warnings, String previewHash, String phrasing, String phrasingCode) {
     }
+
+    /** 엔진 항목 + AI 문구. detail이 null이면 규칙 문구만 있다. reason.text는 AI 이유가 있으면 그것 */
+    public record PreviewTask(LocalDate date, long subjectId, Long scopeItemId, TaskKind kind, String title,
+            int minutes, Reason reason, String detail) {
+
+        static PreviewTask of(Task t, Phrase p) {
+            Reason reason = p == null ? t.reason() : new Reason(t.reason().code(), p.reason());
+            return new PreviewTask(t.date(), t.subjectId(), t.scopeItemId(), t.kind(), t.title(), t.minutes(), reason,
+                    p == null ? null : p.detail());
+        }
+    }
+
+    /** 미리보기 때 받은 AI 문구. 수락할 때 AI를 다시 부르지 않고, 브라우저가 보낸 문구도 믿지 않으려고 서버에 둔다 */
+    private record Phrased(String previewHash, Outcome outcome, Instant at) {
+    }
+
+    static final Duration PHRASE_TTL = Duration.ofMinutes(30);
 
     private final ScheduleEngine engine;
     private final SubjectService subjects;
     private final UserRepository users;
     private final StudyTaskRepository tasks;
+    private final NoteService notes;
+    private final TaskPhraser phraser;
+    private final Clock clock;
+    /** ponytail: 서버 한 대 기준 메모리 보관(사용자당 마지막 미리보기 하나). 여러 대면 공유 저장소로. 재시작으로 사라지면 규칙 문구로 저장된다 */
+    private final Map<Long, Phrased> phrased = new ConcurrentHashMap<>();
 
     public ScheduleService(ScheduleRules rules, SubjectService subjects, UserRepository users,
-            StudyTaskRepository tasks) {
+            StudyTaskRepository tasks, NoteService notes, TaskPhraser phraser, Clock clock) {
         this.engine = new ScheduleEngine(rules);
         this.subjects = subjects;
         this.users = users;
         this.tasks = tasks;
+        this.notes = notes;
+        this.phraser = phraser;
+        this.clock = clock;
     }
 
+    /** 규칙으로 일정을 계산하고 AI 문구를 붙인다. AI를 못 써도 규칙 문구로 끝난다(저장하지 않음) */
     @Transactional(readOnly = true)
     public Preview preview(Long userId, Set<TaskKey> exclude) {
         Plan plan = compute(userId, exclude);
-        return new Preview(plan.start(), plan.tasks(), plan.days(), plan.shortage(), plan.warnings(), hash(plan));
+        String hash = hash(plan);
+        Outcome outcome = cached(userId, hash).orElseGet(() -> {
+            Outcome o = phraser.phrase(userId, lines(userId, plan));
+            if (o.ai()) { // 실패는 보관하지 않는다(다음 미리보기에서 다시 시도)
+                phrased.put(userId, new Phrased(hash, o, Instant.now(clock)));
+            }
+            return o;
+        });
+        List<PreviewTask> out = new ArrayList<>();
+        for (int i = 0; i < plan.tasks().size(); i++) {
+            out.add(PreviewTask.of(plan.tasks().get(i), outcome.phrases().get(id(i))));
+        }
+        return new Preview(plan.start(), out, plan.days(), plan.shortage(), plan.warnings(), hash, outcome.source(),
+                outcome.fallbackCode());
     }
 
     /** 서버가 다시 계산한 결과가 미리보기와 같을 때만 저장한다. 브라우저가 보낸 일정은 믿지 않는다. */
@@ -65,8 +122,14 @@ public class ScheduleService {
         if (!hash(plan).equals(previewHash)) {
             throw new ApiException(HttpStatus.CONFLICT, "PREVIEW_STALE", "그사이 일정이 바뀌었어요. 미리보기를 다시 확인해 주세요.");
         }
+        Map<String, Phrase> phrases = cached(userId, previewHash).map(Outcome::phrases).orElse(Map.of());
+        List<StudyTask> fresh = new ArrayList<>();
+        for (int i = 0; i < plan.tasks().size(); i++) {
+            fresh.add(new StudyTask(plan.tasks().get(i), phrases.get(id(i))));
+        }
         tasks.deleteReplaceable(userId, plan.start());
-        tasks.saveAll(plan.tasks().stream().map(StudyTask::new).toList());
+        tasks.saveAll(fresh);
+        phrased.remove(userId);
         return tasks.findAllByUserId(userId);
     }
 
@@ -119,6 +182,42 @@ public class ScheduleService {
                 .map(StudyTask::toExisting).toList();
         return engine.plan(new Input(LocalDateTime.now(SubjectService.ZONE), week, subjectIns, existing,
                 exclude == null ? Set.of() : exclude));
+    }
+
+    private Optional<Outcome> cached(Long userId, String hash) {
+        Phrased p = phrased.get(userId);
+        return p != null && p.previewHash().equals(hash) && p.at().plus(PHRASE_TTL).isAfter(Instant.now(clock))
+                ? Optional.of(p.outcome()) : Optional.empty();
+    }
+
+    /** 미리보기 안의 임시 ID(항목 순서) */
+    private static String id(int index) {
+        return "T" + (index + 1);
+    }
+
+    /** 날짜가 있는 항목만 앞에서부터 max-tasks개를 AI에 보낸다(나머지는 규칙 문구). 메모 원문은 넣지 않는다 */
+    private List<Line> lines(Long userId, Plan plan) {
+        Map<Long, String> names = new HashMap<>();
+        Map<Long, LocalDate> exams = new HashMap<>();
+        Map<Long, Importance> importances = new HashMap<>();
+        subjects.list(userId).stream().filter(s -> s.getExam() != null).forEach(s -> {
+            names.put(s.getId(), s.getName());
+            exams.put(s.getId(), s.getExam().getDate());
+            s.getExam().getScopeItems().forEach(i -> importances.put(i.getId(), i.getImportance()));
+        });
+        Map<Long, MemoAnalysis.Format> formats = notes.confirmedFormats(userId);
+        List<Line> lines = new ArrayList<>();
+        for (int i = 0; i < plan.tasks().size() && lines.size() < phraser.maxTasks(); i++) {
+            Task t = plan.tasks().get(i);
+            if (t.date() == null) {
+                continue;
+            }
+            Long item = t.scopeItemId();
+            lines.add(new Line(id(i), t.date(), ChronoUnit.DAYS.between(t.date(), exams.get(t.subjectId())),
+                    t.subjectId(), names.get(t.subjectId()), t.kind(), t.title(), t.minutes(),
+                    item == null ? null : importances.get(item), item == null ? null : formats.get(item)));
+        }
+        return lines;
     }
 
     private static String hash(Plan plan) {

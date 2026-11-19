@@ -19,6 +19,7 @@ export function TaskItem({ task, subject, onUpdate, showDate = false }) {
           onChange={(e) => onUpdate(task.id, { done: e.target.checked })}
           label={`${task.title} · ${formatMinutes(task.minutes)}`}
         />
+        {task.detail && <p className="task__detail">{task.detail}</p>}
         <p className="task__meta">
           {subject && <SubjectTag name={subject.name} color={subject.color} />}
           {showDate && task.date && <span className="task__date">{formatDateLabel(task.date)}</span>}
@@ -224,6 +225,17 @@ function warningText(w, name) {
   }
 }
 
+/** AI 문구 없이 규칙 문구로 만든 이유(서버 phrasingCode) */
+const PHRASING_FALLBACK = {
+  AI_DAILY_LIMIT: '오늘 AI 문구 횟수를 다 써서 기본 문구로 보여 드려요.',
+  AI_SERVICE_LIMIT: '오늘은 무료 AI를 다 써서 기본 문구로 보여 드려요.',
+  AI_PROVIDER_LIMIT: '무료 AI 사용량이 잠시 가득 차서 기본 문구로 보여 드려요.',
+  AI_BUDGET_EXHAUSTED: '이번 달 무료 AI를 다 써서 기본 문구로 보여 드려요.',
+  AI_UNAVAILABLE: '지금은 AI를 쓸 수 없어 기본 문구로 보여 드려요.',
+  AI_BAD_OUTPUT: 'AI 문구가 일정과 맞지 않아 기본 문구로 보여 드려요.',
+  default: 'AI 문구를 받지 못해 기본 문구로 보여 드려요.',
+}
+
 function PreviewItem({ task, subject }) {
   return (
     <li className="task task--preview">
@@ -231,6 +243,7 @@ function PreviewItem({ task, subject }) {
         <p className="task__title">
           {task.title} · {formatMinutes(task.minutes)}
         </p>
+        {task.detail && <p className="task__detail">{task.detail}</p>}
         <p className="task__meta">
           {subject && <SubjectTag name={subject.name} color={subject.color} />}
           <span className="task__reason">{task.reason.text}</span>
@@ -322,7 +335,7 @@ export function SchedulePreviewPage() {
     return (
       <main className="dp-page">
         {header}
-        {error ? <p role="alert">{error}</p> : <p>계산하는 중…</p>}
+        {error ? <p role="alert">{error}</p> : <p>일정을 나누고 AI가 문구를 쓰는 중…</p>}
       </main>
     )
   }
@@ -367,6 +380,11 @@ export function SchedulePreviewPage() {
         )}
       </p>
       {notice && <p role="status" className="planner__notice">{notice}</p>}
+      {preview.phrasing === 'RULE' && preview.phrasingCode && (
+        <p className="planner__hint" aria-label="문구 안내">
+          {PHRASING_FALLBACK[preview.phrasingCode] ?? PHRASING_FALLBACK.default} 날짜와 시간은 그대로예요.
+        </p>
+      )}
       {error && <p role="alert" className="subjects__error">{error}</p>}
       {preview.warnings.length > 0 && (
         <ul className="planner__warnings">

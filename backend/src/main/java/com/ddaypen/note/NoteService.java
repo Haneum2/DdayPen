@@ -78,6 +78,22 @@ public class NoteService {
         this.task = task;
     }
 
+    /**
+     * 사용자가 확인한 메모 분석의 범위 항목별 출제 형태(일정 문구의 근거, 단계 B). 확실하지 않음·없음은 뺀다.
+     * 같은 항목을 여러 메모가 말하면 나중에 확인한 것을 쓴다. 메모 원문은 돌려주지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, MemoAnalysis.Format> confirmedFormats(Long userId) {
+        Map<Long, MemoAnalysis.Format> out = new java.util.HashMap<>();
+        for (ImportantNote note : notes.findConfirmed(userId)) {
+            analysisOf(note).ifPresent(a -> a.items().stream()
+                    .filter(i -> i.scopeItemId() != null && i.examFormat() != null
+                            && i.examFormat() != MemoAnalysis.Format.UNSURE)
+                    .forEach(i -> out.put(i.scopeItemId(), i.examFormat())));
+        }
+        return out;
+    }
+
     @Transactional(readOnly = true)
     public List<ImportantNote> list(Long userId, Long subjectId) {
         subjects.get(userId, subjectId); // 남의 과목이면 404

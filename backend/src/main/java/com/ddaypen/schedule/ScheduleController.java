@@ -30,11 +30,12 @@ public class ScheduleController {
     }
 
     record TaskResponse(Long id, Long subjectId, Long scopeItemId, LocalDate date, TaskKind kind, String title,
-            int minutes, String reasonCode, String reasonText, boolean done, boolean locked) {
+            int minutes, String reasonCode, String reasonText, String detail, boolean done, boolean locked) {
 
         static TaskResponse of(StudyTask t) {
             return new TaskResponse(t.getId(), t.getSubjectId(), t.getScopeItemId(), t.getDate(), t.getKind(),
-                    t.getTitle(), t.getMinutes(), t.getReasonCode(), t.getReasonText(), t.isDone(), t.isLocked());
+                    t.getTitle(), t.getMinutes(), t.getReasonCode(), t.getReasonText(), t.getDetail(), t.isDone(),
+                    t.isLocked());
         }
     }
 

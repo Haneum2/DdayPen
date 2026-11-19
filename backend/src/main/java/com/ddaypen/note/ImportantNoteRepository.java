@@ -16,5 +16,10 @@ interface ImportantNoteRepository extends JpaRepository<ImportantNote, Long> {
     @Query("select n from ImportantNote n where n.id = :id and " + MINE)
     Optional<ImportantNote> findMine(Long id, Long userId);
 
+    /** 확인한 메모 전체(일정 문구의 근거). 나중에 확인한 것이 뒤에 온다 */
+    @Query("select n from ImportantNote n where n.analysisStatus = com.ddaypen.note.ImportantNote.Status.CONFIRMED and "
+            + MINE + " order by n.confirmedAt, n.id")
+    List<ImportantNote> findConfirmed(Long userId);
+
     long countBySubjectId(Long subjectId);
 }
