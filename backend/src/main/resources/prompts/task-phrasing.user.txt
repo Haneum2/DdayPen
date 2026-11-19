@@ -1,4 +1,5 @@
 아래 학습 항목 {{count}}개에 문구를 붙여 줘. 항목 수와 id, 날짜, 시간은 그대로 두고 id·detail·reason만 답해.
+이번 일정: {{context}}
 importance: HIGH(높음)·NORMAL(보통)·UNSURE(확실하지 않음). examFormat: 학생이 확인한 메모 분석의 출제 형태(MULTIPLE_CHOICE 객관식, SHORT_ANSWER 단답형, ESSAY 서술형, CALCULATION 계산, PROOF 증명), 없으면 null.
 
 {{tasks}}

@@ -33,9 +33,12 @@ public class TaskPhraser {
     static final int MAX_REASON = 100;
     static final long MAX_OUTPUT_TOKENS = 8192;
 
-    /** AI에 보내는 항목 하나. examFormat은 사용자가 확인한 메모 분석의 출제 형태(없으면 null) */
+    /**
+     * AI에 보내는 항목 하나. examFormat은 사용자가 확인한 메모 분석의 출제 형태(없으면 null).
+     * changed: 재조정 때 변경 전에 같은 날 같은 내용이 없었으면 true(새로 오거나 옮겨짐), 그대로면 false, 처음 만들 때는 null
+     */
     public record Line(String id, LocalDate date, long dday, long subjectId, String subject, TaskKind kind,
-            String title, int minutes, Importance importance, MemoAnalysis.Format examFormat) {
+            String title, int minutes, Importance importance, MemoAnalysis.Format examFormat, Boolean changed) {
     }
 
     public record Phrase(String detail, String reason) {
@@ -70,11 +73,13 @@ public class TaskPhraser {
         return maxTasks;
     }
 
-    public Outcome phrase(Long userId, List<Line> lines) {
+    /** context: 재조정 사유 문장(Revisions.Change.text). 처음 만들 때는 빈 목록 */
+    public Outcome phrase(Long userId, List<Line> lines, List<String> context) {
         if (lines.isEmpty()) {
             return Outcome.rule(null);
         }
-        AiProvider.Request request = new AiProvider.Request(prompts.phrasingSystem(), userPrompt(lines), MAX_OUTPUT_TOKENS, true);
+        AiProvider.Request request = new AiProvider.Request(prompts.phrasingSystem(), userPrompt(lines, context),
+                MAX_OUTPUT_TOKENS, true);
         for (int attempt = 0; attempt < 2; attempt++) { // 형식·검증 실패면 1회 재시도
             String text;
             try {
@@ -90,7 +95,7 @@ public class TaskPhraser {
         return Outcome.rule("AI_BAD_OUTPUT");
     }
 
-    String userPrompt(List<Line> lines) {
+    String userPrompt(List<Line> lines, List<String> context) {
         List<Map<String, Object>> rows = lines.stream().map(l -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", l.id());
@@ -102,10 +107,15 @@ public class TaskPhraser {
             row.put("minutes", l.minutes());
             row.put("importance", l.importance() == null ? null : l.importance().name());
             row.put("examFormat", l.examFormat() == null ? null : l.examFormat().name());
+            if (l.changed() != null) {
+                row.put("changed", l.changed());
+            }
             return row;
         }).toList();
         Map<String, String> values = new LinkedHashMap<>();
         values.put("count", String.valueOf(lines.size()));
+        // 사유는 서버가 만든 규칙 문장이다(과목명이 들어가므로 tasks처럼 뒤쪽에 넣는다)
+        values.put("context", context.isEmpty() ? "없음(처음 만드는 일정)" : "재조정 · " + String.join(" · ", context));
         values.put("tasks", json.writeValueAsString(Map.of("tasks", rows))); // 마지막에 넣어 과목명 안의 {{...}}가 다시 바뀌지 않게
         return prompts.phrasingUser(values);
     }

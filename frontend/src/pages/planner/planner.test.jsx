@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '../../App.jsx'
-import { addDays } from '../../components/datetime.js'
+import { addDays, formatDateLabel } from '../../components/datetime.js'
 import { todayString } from '../../components/dday.js'
 import { formatMinutes, progress } from './tasks.js'
 
@@ -176,7 +176,64 @@ test('미리보기: 저장하면 해시와 함께 수락하고 플래너로 돌�
     expect(calls).toContainEqual({ method: 'POST', path: '/schedule/accept', body: { exclude: [], previewHash: 'h1' } }),
   )
   // 플래너로 돌아와 저장된 일정을 보여 준다(불러오는 중 화면의 제목은 곧 바뀌므로 다 불러온 뒤를 본다)
-  expect(await screen.findByRole('link', { name: '다시 만들기' })).toHaveAttribute('href', '/planner/new')
+  expect(await screen.findByRole('link', { name: '일정 다시 조정' })).toHaveAttribute('href', '/planner/new')
+})
+
+test('플래너: 저장한 일정 이후 바뀐 것이 있으면 재조정을 안내한다', async () => {
+  stubApi({
+    ...signedIn,
+    'GET /tasks': [task(1)],
+    'GET /schedule/status': {
+      hasTasks: true,
+      reasons: [{ code: 'MISSED', subjectId: null, text: '지난 날 못 한 1개(80분)' }],
+      summary: '지난 날 못 한 1개(80분) · 자료구조 시험 날짜 11/28 → 11/30',
+    },
+  })
+  renderAt('/planner')
+  const notice = await screen.findByRole('region', { name: '재조정 안내' })
+  expect(notice).toHaveTextContent('일정에 반영되지 않은 변경이 있어요.')
+  expect(notice).toHaveTextContent('자료구조 시험 날짜 11/28 → 11/30')
+  expect(within(notice).getByRole('link', { name: '변경 전·후 보고 다시 조정' })).toHaveAttribute('href', '/planner/new')
+})
+
+test('플래너: 바뀐 것이 없으면 재조정 안내를 띄우지 않는다', async () => {
+  stubApi({ ...signedIn, 'GET /tasks': [task(1)], 'GET /schedule/status': { hasTasks: true, reasons: [], summary: null } })
+  renderAt('/planner')
+  await screen.findByRole('link', { name: '일정 다시 조정' })
+  await waitFor(() => expect(calls.some((c) => c.path === '/schedule/status')).toBe(true))
+  expect(screen.queryByRole('region', { name: '재조정 안내' })).not.toBeInTheDocument()
+})
+
+test('재조정: 바뀐 날만 변경 전·후를 보여 주고, 그대로 두면 아무것도 저장하지 않는다', async () => {
+  const before = { date: TODAY, subjectId: 1, scopeItemId: 11, kind: 'LEARN', title: '3장 학습 (1/2)', minutes: 80, done: false, locked: false }
+  const kept = { ...before, title: '4장 학습 (1/1)', minutes: 30, done: true }
+  const after = { ...before, title: '3장 학습 (1/3)', minutes: 60 }
+  const revision = {
+    reasons: [{ code: 'EXAM_DATE', subjectId: 1, text: '자료구조 시험 날짜 11/28 → 11/30' }],
+    summary: '자료구조 시험 날짜 11/28 → 11/30',
+    missedCount: 1,
+    missedMinutes: 80,
+    keptCount: 1,
+    days: [{ date: TODAY, before: [before, kept], after: [kept, after] }],
+  }
+  stubApi({ ...signedIn, 'POST /schedule/preview': preview({ revision }), 'GET /tasks': [task(1)], 'GET /schedule/status': { hasTasks: true, reasons: [], summary: null } })
+  renderAt('/planner/new')
+
+  expect(await screen.findByRole('heading', { name: '일정 다시 조정' })).toBeInTheDocument()
+  const compare = screen.getByRole('region', { name: '변경 전·후' })
+  expect(compare).toHaveTextContent('자료구조 시험 날짜 11/28 → 11/30')
+  expect(compare).toHaveTextContent('지난 날 못 한 1개(1시간 20분)를 남은 날에 다시 나눠요. 지난 기록은 그대로 남아요.')
+  expect(compare).toHaveTextContent('완료하거나 고정한 1개는 움직이지 않아요.')
+  expect(compare).toHaveTextContent('바뀌는 날 1일')
+  const day = within(compare).getByRole('region', { name: formatDateLabel(TODAY) })
+  expect(within(day).getByText('변경 전').parentElement).toHaveTextContent('3장 학습 (1/2) · 1시간 20분')
+  expect(within(day).getByText('변경 후').parentElement).toHaveTextContent('3장 학습 (1/3) · 1시간')
+  expect(day).toHaveTextContent('(완료, 그대로)')
+  expect(screen.getByRole('button', { name: '이대로 바꾸기' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('link', { name: '그대로 두기' }))
+  expect(await screen.findByRole('link', { name: '일정 다시 조정' })).toBeInTheDocument() // 플래너로 돌아옴
+  expect(calls.some((c) => c.path === '/schedule/accept')).toBe(false)
 })
 
 test('미리보기 부족: 후보는 미리 체크되고, 빼고 다시 계산하면 exclude로 보낸다', async () => {

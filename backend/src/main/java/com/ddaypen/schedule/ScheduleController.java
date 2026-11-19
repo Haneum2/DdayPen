@@ -51,6 +51,12 @@ public class ScheduleController {
         return service.preview(me.id(), req == null ? null : req.exclude());
     }
 
+    /** 마지막으로 수락한 일정 이후 바뀐 것(재조정 안내). 저장하지 않는다 */
+    @GetMapping("/api/schedule/status")
+    public ScheduleService.Status status(@AuthenticationPrincipal AuthUser me) {
+        return service.status(me.id());
+    }
+
     @PostMapping("/api/schedule/accept")
     public List<TaskResponse> accept(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody AcceptRequest req) {
         return service.accept(me.id(), req.exclude(), req.previewHash()).stream().map(TaskResponse::of).toList();

@@ -1,4 +1,4 @@
-// 플래너: 오늘 할 일 체크리스트, 날짜별·과목별 목록, 진행률, 항목 고정. 일정 만들기(미리보기 → 수락).
+// 플래너: 오늘 할 일 체크리스트, 날짜별·과목별 목록, 진행률, 항목 고정. 일정 만들기·재조정(미리보기 → 변경 전·후 비교 → 수락).
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client.js'
@@ -100,6 +100,13 @@ export function PlannerPage() {
   const { tasks, subjects, error, update } = useTasks()
   const [view, setView] = useState('today')
   const [subjectId, setSubjectId] = useState(null)
+  const [revise, setRevise] = useState(null)
+
+  // 마지막으로 저장한 일정 이후 바뀐 것(못 한 항목·시험 날짜·범위·공부 시간). 체크하면 못 한 항목이 바뀌므로 다시 본다
+  useEffect(() => {
+    if (!tasks?.length) return
+    api('/schedule/status').then(setRevise, () => setRevise(null))
+  }, [tasks])
 
   if (!tasks) {
     return (
@@ -128,7 +135,7 @@ export function PlannerPage() {
         {missed.length > 0 && (
           <>
             <h2 className="planner__h2">지난 날 못 한 항목</h2>
-            <p className="planner__hint">일정을 다시 만들면 남은 날에 다시 나눠 넣어요.</p>
+            <p className="planner__hint">일정을 다시 조정하면 남은 날에 다시 나눠 넣어요. 지난 기록은 그대로 남아요.</p>
             {list(missed, true)}
           </>
         )}
@@ -186,10 +193,20 @@ export function PlannerPage() {
       <div className="planner__head">
         <h1 className="dp-title">플래너</h1>
         <Link to="/planner/new" className="dp-btn dp-btn--primary">
-          {tasks.length ? '다시 만들기' : '일정 만들기'}
+          {tasks.length ? '일정 다시 조정' : '일정 만들기'}
         </Link>
       </div>
       {error && <p role="alert">{error}</p>}
+      {revise?.reasons?.length > 0 && (
+        <section className="planner__notice planner__revise" aria-label="재조정 안내">
+          <p>
+            <strong>일정에 반영되지 않은 변경이 있어요.</strong> {revise.summary}
+          </p>
+          <Link to="/planner/new" className="dp-btn dp-btn--secondary">
+            변경 전·후 보고 다시 조정
+          </Link>
+        </section>
+      )}
 
       {tasks.length === 0 ? (
         <p className="planner__empty">
@@ -250,6 +267,69 @@ function PreviewItem({ task, subject }) {
         </p>
       </div>
     </li>
+  )
+}
+
+/** 변경 전·후 한 줄 */
+function CompareItem({ task, subject }) {
+  return (
+    <li className="compare__item">
+      {subject && <SubjectTag name={subject.name} color={subject.color} />} {task.title} · {formatMinutes(task.minutes)}
+      {(task.done || task.locked) && <span className="compare__kept"> ({task.done ? '완료' : '고정'}, 그대로)</span>}
+    </li>
+  )
+}
+
+/** 재조정: 무엇이 바뀌어서, 어떻게 바뀌는지. 바뀐 날만 변경 전·후를 나란히 보여 준다 */
+function RevisionCompare({ revision, bySubject }) {
+  return (
+    <section className="compare" aria-label="변경 전·후">
+      <h2 className="planner__h2">
+        <Mark>바뀌는 것</Mark>
+      </h2>
+      <ul className="compare__summary">
+        <li>{revision.reasons.length ? revision.summary : '직접 다시 조정해요.'}</li>
+        {revision.missedCount > 0 && (
+          <li>
+            지난 날 못 한 {revision.missedCount}개({formatMinutes(revision.missedMinutes)})를 남은 날에 다시 나눠요. 지난 기록은
+            그대로 남아요.
+          </li>
+        )}
+        {revision.keptCount > 0 && <li>완료하거나 고정한 {revision.keptCount}개는 움직이지 않아요.</li>}
+        <li>{revision.days.length ? `바뀌는 날 ${revision.days.length}일` : '바뀌는 날이 없어요.'}</li>
+      </ul>
+      {revision.days.map((d) => (
+        <section key={d.date ?? 'none'} className="compare__day" aria-label={d.date ? formatDateLabel(d.date) : '날짜 없음'}>
+          <h3 className="compare__date">{d.date ? formatDateLabel(d.date) : '날짜 없음(배치 못 함)'}</h3>
+          <div className="compare__cols">
+            <div className="compare__col compare__col--before">
+              <p className="compare__label">변경 전</p>
+              {d.before.length ? (
+                <ul>
+                  {d.before.map((t, i) => (
+                    <CompareItem key={i} task={t} subject={bySubject.get(t.subjectId)} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="compare__empty">없음</p>
+              )}
+            </div>
+            <div className="compare__col compare__col--after">
+              <p className="compare__label">변경 후</p>
+              {d.after.length ? (
+                <ul>
+                  {d.after.map((t, i) => (
+                    <CompareItem key={i} task={t} subject={bySubject.get(t.subjectId)} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="compare__empty">없음</p>
+              )}
+            </div>
+          </div>
+        </section>
+      ))}
+    </section>
   )
 }
 
@@ -327,7 +407,7 @@ export function SchedulePreviewPage() {
       <p className="subjects__back">
         <Link to="/planner">← 플래너</Link>
       </p>
-      <h1 className="dp-title">일정 미리보기</h1>
+      <h1 className="dp-title">{preview?.revision ? '일정 다시 조정' : '일정 미리보기'}</h1>
     </>
   )
 
@@ -360,7 +440,8 @@ export function SchedulePreviewPage() {
     <main className="dp-page planner">
       {header}
       <p className="planner__hint">
-        {formatDateLabel(preview.start)}부터 시험까지 나눈 결과예요. 저장하기 전까지는 바뀌지 않아요.
+        {formatDateLabel(preview.start)}부터 시험까지 나눈 결과예요.{' '}
+        {preview.revision ? '"이대로 바꾸기"를 누르기 전까지 지금 일정은 그대로예요.' : '저장하기 전까지는 바뀌지 않아요.'}
         {exclude.length > 0 && (
           <>
             {' '}
@@ -393,6 +474,8 @@ export function SchedulePreviewPage() {
           ))}
         </ul>
       )}
+
+      {preview.revision && <RevisionCompare revision={preview.revision} bySubject={bySubject} />}
 
       {shortage && (
         <section className="shortage" aria-labelledby="shortage-title">
@@ -434,6 +517,7 @@ export function SchedulePreviewPage() {
         </section>
       )}
 
+      {preview.revision && <h2 className="planner__h2">바뀐 뒤 전체 일정</h2>}
       {[...byDate].map(([date, items]) => {
         const day = preview.days.find((d) => d.date === date)
         return (
@@ -467,8 +551,13 @@ export function SchedulePreviewPage() {
 
       {!shortage && (
         <Button className="planner__accept" onClick={accept} disabled={busy}>
-          이대로 저장
+          {preview.revision ? '이대로 바꾸기' : '이대로 저장'}
         </Button>
+      )}
+      {preview.revision && (
+        <Link to="/planner" className="dp-btn dp-btn--secondary planner__keep">
+          그대로 두기
+        </Link>
       )}
     </main>
   )

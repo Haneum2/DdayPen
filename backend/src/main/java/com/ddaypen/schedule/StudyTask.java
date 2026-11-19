@@ -60,8 +60,13 @@ public class StudyTask {
     protected StudyTask() {
     }
 
+    /** 규칙 이유 문장. 재조정으로 새로 오거나 옮겨진 항목이면 "다시 배치 · "를 앞에 붙인다(AI를 못 쓸 때의 변경 이유) */
+    static String ruleReason(ScheduleEngine.Task t, boolean changed) {
+        return changed ? "다시 배치 · " + t.reason().text() : t.reason().text();
+    }
+
     /** phrase가 있으면 AI 문구와 이유를, 없으면 규칙 문구를 쓴다. 제목은 규칙 제목("3장 학습 (1/2)") 그대로 */
-    StudyTask(ScheduleEngine.Task t, TaskPhraser.Phrase phrase) {
+    StudyTask(ScheduleEngine.Task t, TaskPhraser.Phrase phrase, boolean changed) {
         this.subjectId = t.subjectId();
         this.scopeItemId = t.scopeItemId();
         this.date = t.date();
@@ -69,7 +74,7 @@ public class StudyTask {
         this.title = t.title();
         this.minutes = t.minutes();
         this.reasonCode = t.reason().code();
-        this.reasonText = phrase == null ? t.reason().text() : phrase.reason();
+        this.reasonText = phrase == null ? ruleReason(t, changed) : phrase.reason();
         this.detail = phrase == null ? null : phrase.detail();
     }
 
