@@ -56,6 +56,7 @@ docs/       PRD 등 문서
 ## 보안 규칙
 
 - 로그인 세션은 DB(Spring Session JDBC, Flyway V13)에 두고 마지막 사용부터 14일 유지한다. 쿠키 속성은 `auth/SecurityConfig.sessionCookie`(HttpOnly·SameSite=Lax, HTTPS 배포 때 `ddaypen.session.secure-cookie=true`). 비밀번호 재설정·계정 삭제 때 `auth/UserSessions.logoutAll`로 모든 기기 세션을 지운다(세션 사용자 이름 = 아이디, `AuthUser.getName()`). 테스트에서 로그인 세션은 `SESSION` 쿠키로 주고받는다(`MockHttpSession`은 안 씀).
+- 미인증 계정은 가입 후 15일(`ddaypen.account.unverified-retention-days`) 뒤 `auth/AccountCleanup`이 매일 새벽 4시(한국 시간)에 지운다(만료 토큰도). 서버 한 대 기준.
 - 비밀번호는 **해시로만** 저장한다. 원문 저장 금지. 규칙은 8~64자, 공백·한글 불가(ASCII 출력 문자, BCrypt 72바이트 한도).
 - 사용자 AI API 키는 **암호화해 저장**하고(AES-256-GCM, `ai/AiKeyCipher`, 마스터 키 `DDAYPEN_AI_KEY_SECRET`), 화면에는 끝 4자리만 보여 주며, 로그에 남기지 않는다.
 - 비밀 값(DB 비밀번호, 서비스 AI 키, 암호화 키, 메일 계정 등)은 **환경 변수로만** 다루고 저장소에 커밋하지 않는다. `.env` 류 파일은 커밋 금지.

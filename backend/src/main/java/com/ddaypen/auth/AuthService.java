@@ -149,6 +149,7 @@ public class AuthService {
         String token = issueToken(user, AuthToken.Type.EMAIL_VERIFY, now);
         emailSender.send(user.getEmail(), "[디데이펜] 이메일 인증",
                 user.getLoginId() + "님, 아래 링크를 눌러 이메일 인증을 마쳐 주세요. 링크는 24시간 동안 한 번만 쓸 수 있어요.\n"
+                        + "가입하고 15일 안에 인증하지 않으면 계정이 자동으로 지워져요.\n"
                         + appBaseUrl + "/verify-email?token=" + token);
     }
 
