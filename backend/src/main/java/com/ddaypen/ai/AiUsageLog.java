@@ -60,6 +60,14 @@ public class AiUsageLog {
     @Column(name = "cost_krw", nullable = false, precision = 14, scale = 4)
     private BigDecimal costKrw;
 
+    /** 공급자가 알려 준 실제 비용(USD). 게이트웨이 billing이 없으면 null */
+    @Column(name = "cost_usd", precision = 14, scale = 8)
+    private BigDecimal costUsd;
+
+    /** 게이트웨이가 차감한 크레딧(소수 4자리). 없으면 null */
+    @Column(name = "deducted_credit", precision = 14, scale = 4)
+    private BigDecimal deductedCredit;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -68,7 +76,7 @@ public class AiUsageLog {
 
     AiUsageLog(Long userId, AiFeature feature, KeySource keySource, AiProvider.Type provider, String model,
             Long inputTokens, Long outputTokens, long durationMs, boolean success, String errorCode,
-            BigDecimal costKrw, Instant createdAt) {
+            BigDecimal costKrw, BigDecimal costUsd, BigDecimal deductedCredit, Instant createdAt) {
         this.userId = userId;
         this.feature = feature;
         this.keySource = keySource;
@@ -80,6 +88,8 @@ public class AiUsageLog {
         this.success = success;
         this.errorCode = errorCode;
         this.costKrw = costKrw;
+        this.costUsd = costUsd;
+        this.deductedCredit = deductedCredit;
         this.createdAt = createdAt;
     }
 
@@ -117,5 +127,13 @@ public class AiUsageLog {
 
     public BigDecimal getCostKrw() {
         return costKrw;
+    }
+
+    public BigDecimal getCostUsd() {
+        return costUsd;
+    }
+
+    public BigDecimal getDeductedCredit() {
+        return deductedCredit;
     }
 }

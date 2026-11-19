@@ -69,17 +69,17 @@ public class AiGateway {
             checkServiceAllowed(userId, feature);
             source = KeySource.SERVICE;
             provider = providers.get(props.defaultAi().provider());
-            apiKey = props.defaultAi().apiKey();
+            apiKey = props.serviceApiKey();
             toSend = request.withUser(PiiMasker.mask(request.user())); // 무료 티어는 제품 개선에 쓰일 수 있어 가린다
         }
 
         long started = System.nanoTime();
         try {
             AiProvider.Result result = provider.complete(apiKey, toSend);
-            record(userId, feature, source, provider, result.inputTokens(), result.outputTokens(), started, true, null);
+            record(userId, feature, source, provider, result, started, null);
             return result;
         } catch (AiProvider.ProviderException e) {
-            record(userId, feature, source, provider, null, null, started, false, e.code());
+            record(userId, feature, source, provider, null, started, e.code());
             throw translate(source, e);
         }
     }
@@ -87,15 +87,27 @@ public class AiGateway {
     private ApiException translate(KeySource source, AiProvider.ProviderException e) {
         if (source == KeySource.SERVICE && "RATE_LIMIT".equals(e.code())) {
             // 공급자의 분당 한도·일일 쿼터 소진: 잠시 닫아 두고 같은 공급자를 계속 두드리지 않는다
-            serviceClosedUntil = Instant.now(clock).plusSeconds(props.defaultAi().cooldownSeconds());
+            closeService();
             return limited(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_LIMIT",
                     "무료 AI 사용량이 잠시 가득 찼어요. 나중에 다시 쓰거나 AI 없이 이어서 할 수 있어요.", LIMIT_OPTIONS);
+        }
+        if (source == KeySource.SERVICE && "CREDIT".equals(e.code())) {
+            // 게이트웨이 402(크레딧 소진·부족): 한도 소진과 같은 선택지로
+            closeService();
+            return limited(HttpStatus.TOO_MANY_REQUESTS, "AI_BUDGET_EXHAUSTED", "이번 달 무료 AI 사용량이 모두 소진됐어요.",
+                    LIMIT_OPTIONS);
+        }
+        if (source == KeySource.SERVICE && "AUTH".equals(e.code())) {
+            // 서비스 키 비활성·해지·관리자 비활성: 기다려도 소용없으니 닫고 "내 AI에 물어보기"·규칙 기반으로 보낸다
+            closeService();
+            log.warn("service AI key rejected provider={}: check the key in the provider console", props.defaultAi().provider());
+            return limited(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "지금은 무료 AI를 쓸 수 없어요.", OFF_OPTIONS);
         }
         if (source == KeySource.USER && "AUTH".equals(e.code())) {
             return new ApiException(HttpStatus.BAD_GATEWAY, "AI_KEY_REJECTED",
                     "등록한 API 키가 거절됐어요. 설정에서 키를 다시 등록해 주세요.", Map.of("options", FAIL_OPTIONS));
         }
-        if (source == KeySource.USER && "RATE_LIMIT".equals(e.code())) {
+        if (source == KeySource.USER && ("RATE_LIMIT".equals(e.code()) || "CREDIT".equals(e.code()))) {
             return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_OWN_KEY_LIMIT",
                     "본인 API 키의 사용량 한도에 걸렸어요. 공급자 콘솔에서 한도를 확인해 주세요.", Map.of("options", FAIL_OPTIONS));
         }
@@ -103,9 +115,13 @@ public class AiGateway {
                 Map.of("options", FAIL_OPTIONS));
     }
 
+    private void closeService() {
+        serviceClosedUntil = Instant.now(clock).plusSeconds(props.defaultAi().cooldownSeconds());
+    }
+
     private void checkServiceAllowed(Long userId, AiFeature feature) {
         AiProperties.DefaultAi config = props.defaultAi();
-        if (!config.configured()) {
+        if (!props.serviceConfigured()) {
             throw limited(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "지금은 무료 AI를 쓸 수 없어요.", OFF_OPTIONS);
         }
         if (Instant.now(clock).isBefore(serviceClosedUntil)) {
@@ -139,7 +155,7 @@ public class AiGateway {
 
     /** 지금 서비스 기본 AI를 부를 수 있는지(설정·잠시 닫힘·예산 기준. 사용자별 한도는 따로) */
     boolean serviceAvailable() {
-        return props.defaultAi().configured() && !Instant.now(clock).isBefore(serviceClosedUntil) && !budgetExhausted();
+        return props.serviceConfigured() && !Instant.now(clock).isBefore(serviceClosedUntil) && !budgetExhausted();
     }
 
     long usedToday(Long userId, AiFeature feature) {
@@ -163,15 +179,29 @@ public class AiGateway {
         return first.atStartOfDay(SubjectService.ZONE).toInstant();
     }
 
-    /** 기록에는 기능·출처·토큰 수·소요 시간만 남긴다(입력·출력 원문과 키는 남기지 않는다) */
-    private void record(Long userId, AiFeature feature, KeySource source, AiProvider provider, Long in, Long out,
-            long startedNanos, boolean success, String errorCode) {
+    /**
+     * 기록에는 기능·출처·토큰 수·소요 시간·비용만 남긴다(입력·출력 원문과 키는 남기지 않는다).
+     * 비용(원): 공급자가 실제 비용(billing.cost_krw)을 주면 그 값, 아니면 단가로 추정. 본인 키 요금은 본인 계정이라 0
+     */
+    private void record(Long userId, AiFeature feature, KeySource source, AiProvider provider, AiProvider.Result result,
+            long startedNanos, String errorCode) {
         long ms = (System.nanoTime() - startedNanos) / 1_000_000;
-        BigDecimal cost = source == KeySource.SERVICE ? cost(in, out) : BigDecimal.ZERO; // 본인 키 요금은 본인 계정
+        Long in = result == null ? null : result.inputTokens();
+        Long out = result == null ? null : result.outputTokens();
+        AiProvider.Billing billing = result == null ? null : result.billing();
+        BigDecimal cost = BigDecimal.ZERO;
+        if (source == KeySource.SERVICE) {
+            cost = billing != null && billing.costKrw() != null ? billing.costKrw().setScale(4, RoundingMode.HALF_UP)
+                    : cost(in, out);
+        }
+        BigDecimal usd = billing == null ? null : billing.costUsd();
+        BigDecimal credit = billing == null ? null : billing.deductedCredit();
+        boolean success = result != null;
         logs.save(new AiUsageLog(userId, feature, source, provider.type(), provider.model(), in, out, ms, success,
-                errorCode, cost, Instant.now(clock)));
-        log.info("ai call feature={} source={} provider={} model={} inputTokens={} outputTokens={} ms={} success={} error={}",
-                feature, source, provider.type(), provider.model(), in, out, ms, success, errorCode);
+                errorCode, cost, usd, credit, Instant.now(clock)));
+        log.info("ai call feature={} source={} provider={} model={} inputTokens={} outputTokens={} ms={} success={} error={}"
+                + " costKrw={} deductedCredit={}",
+                feature, source, provider.type(), provider.model(), in, out, ms, success, errorCode, cost, credit);
     }
 
     /** 추정 비용(원) = (입력 토큰 × 입력 단가 + 출력 토큰 × 출력 단가) ÷ 100만 × 환율. 무료 티어는 단가 0 */

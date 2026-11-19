@@ -31,6 +31,9 @@ class AiUnavailableTest {
         MockAiProvider gemini;
 
         @Autowired
+        MockAiProvider gatewayAi;
+
+        @Autowired
         UserRepository users;
 
         @Autowired
@@ -42,6 +45,7 @@ class AiUnavailableTest {
         void setUp() {
             jdbc.update("delete from users");
             gemini.reset();
+            gatewayAi.reset();
             carol = users.save(new User("carol", "carol@example.com", "{noop}x")).getId();
         }
 
@@ -52,6 +56,7 @@ class AiUnavailableTest {
             assertThat(e.getCode()).isEqualTo("AI_UNAVAILABLE");
             assertThat(e.getExtra().get("options")).isEqualTo(List.of("ASK_MY_AI", "CONTINUE_WITHOUT_AI"));
             assertThat(gemini.keysUsed).isEmpty();
+            assertThat(gatewayAi.keysUsed).isEmpty();
             assertThat(gateway.serviceAvailable()).isFalse();
         }
     }
@@ -71,9 +76,23 @@ class AiUnavailableTest {
     }
 
     @Nested
-    @SpringBootTest(properties = "ddaypen.ai.default.api-key=")
+    @SpringBootTest(properties = "ddaypen.ai.providers.gemini.api-key=")
     @ActiveProfiles("test")
     @Import(AiTestSupport.class)
     class 키가_없으면 extends Base {
+    }
+
+    @Nested
+    @SpringBootTest(properties = {"ddaypen.ai.default.provider=GATEWAY", "ddaypen.ai.providers.gateway.api-key="})
+    @ActiveProfiles("test")
+    @Import(AiTestSupport.class)
+    class 게이트웨이를_골랐는데_키가_없으면 extends Base {
+    }
+
+    @Nested
+    @SpringBootTest(properties = {"ddaypen.ai.default.provider=GATEWAY", "ddaypen.ai.providers.gateway.model="})
+    @ActiveProfiles("test")
+    @Import(AiTestSupport.class)
+    class 게이트웨이를_골랐는데_모델을_안_정했으면 extends Base {
     }
 }

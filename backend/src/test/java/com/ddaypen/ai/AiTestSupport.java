@@ -24,7 +24,8 @@ public class AiTestSupport {
         public List<String> responses = new ArrayList<>(); // 차례로 돌려줄 응답, 비면 "모의 응답"
         public long inputTokens = 100;
         public long outputTokens = 50;
-        public String failCode; // null이 아니면 complete가 실패(RATE_LIMIT = 공급자 429)
+        public String failCode; // null이 아니면 complete가 실패(RATE_LIMIT = 공급자 429, CREDIT = 402, AUTH = 401)
+        public AiProvider.Billing billing; // 응답에 붙일 실제 비용(게이트웨이 흉내), null이면 없음
         public String verifyFailCode; // null이 아니면 verify가 실패
         public int readOnlyTxCalls; // 읽기 전용 트랜잭션 안에서 불린 횟수(PostgreSQL은 그 안에서 사용 기록 INSERT를 거부, H2는 통과)
 
@@ -39,6 +40,7 @@ public class AiTestSupport {
             inputTokens = 100;
             outputTokens = 50;
             failCode = null;
+            billing = null;
             verifyFailCode = null;
             readOnlyTxCalls = 0;
         }
@@ -64,7 +66,7 @@ public class AiTestSupport {
                 throw new ProviderException(failCode, "모의 실패");
             }
             String text = responses.isEmpty() ? "모의 응답" : responses.remove(0);
-            return new Result(text, inputTokens, outputTokens);
+            return new Result(text, inputTokens, outputTokens, billing);
         }
 
         @Override
@@ -128,10 +130,22 @@ public class AiTestSupport {
         return new MockAiProvider(AiProvider.Type.ANTHROPIC);
     }
 
+    /** 본인 키 GPT 자리 */
+    @Bean
+    MockAiProvider gpt() {
+        return new MockAiProvider(AiProvider.Type.OPENAI);
+    }
+
+    /** 학교 API Gateway(서비스 기본 AI를 GATEWAY로 고를 때) 자리 */
+    @Bean
+    MockAiProvider gatewayAi() {
+        return new MockAiProvider(AiProvider.Type.GATEWAY);
+    }
+
     @Bean
     @Primary
-    AiProviders mockProviders(MockAiProvider gemini, MockAiProvider claude) {
-        return new AiProviders(List.of(gemini, claude));
+    AiProviders mockProviders(MockAiProvider gemini, MockAiProvider claude, MockAiProvider gpt, MockAiProvider gatewayAi) {
+        return new AiProviders(List.of(gemini, claude, gpt, gatewayAi));
     }
 
     @Bean

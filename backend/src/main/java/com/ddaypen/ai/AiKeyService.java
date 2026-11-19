@@ -4,6 +4,7 @@ import com.ddaypen.common.ApiException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +20,16 @@ public class AiKeyService {
     }
 
     /**
-     * ownKey가 있으면 서비스 한도(usage)는 적용되지 않는다.
+     * ownKey가 있으면 서비스 한도(usage)는 적용되지 않는다. ownKeyProviders: 본인 키로 등록할 수 있는 공급자.
      * serviceProvider: 서비스 기본 AI 공급자(무료 티어 안내 문구용), serviceAvailable: 지금 부를 수 있는지
      */
-    public record Status(OwnKey ownKey, AiProvider.Type ownKeyProvider, AiProvider.Type serviceProvider,
+    public record Status(OwnKey ownKey, List<AiProvider.Type> ownKeyProviders, AiProvider.Type serviceProvider,
             boolean serviceAvailable, boolean budgetExhausted, List<Usage> usage) {
     }
+
+    static final List<AiProvider.Type> BYOK = Arrays.stream(AiProvider.Type.values()).filter(AiProvider.Type::byok).toList();
+    private static final Map<AiProvider.Type, String> NAMES = Map.of(
+            AiProvider.Type.ANTHROPIC, "Claude", AiProvider.Type.GEMINI, "Gemini", AiProvider.Type.OPENAI, "GPT");
 
     private final AiProviders providers;
     private final AiProperties props;
@@ -47,18 +52,27 @@ public class AiKeyService {
                 .map(k -> new OwnKey(k.getProvider(), k.getLast4(), k.getCreatedAt())).orElse(null);
         List<Usage> usage = Arrays.stream(AiFeature.values())
                 .map(f -> new Usage(f, gateway.usedToday(userId, f), props.limitOf(f))).toList();
-        return new Status(own, props.byok().provider(), props.defaultAi().provider(), gateway.serviceAvailable(),
+        return new Status(own, BYOK, props.defaultAi().provider(), gateway.serviceAvailable(),
                 gateway.budgetExhausted(), usage);
     }
 
-    /** 짧은 확인 호출로 쓸 수 있는 키인지 본 뒤 암호화해 저장한다. 실패하면 저장하지 않는다 */
+    /** 짧은 확인 호출로 쓸 수 있는 키인지 본 뒤 암호화해 저장한다. 실패하면 저장하지 않는다. type이 없으면 Claude(예전 화면 호환) */
     @Transactional
-    public Status register(Long userId, String rawKey) {
+    public Status register(Long userId, AiProvider.Type type, String rawKey) {
+        AiProvider.Type chosen = type == null ? AiProvider.Type.ANTHROPIC : type;
+        if (!chosen.byok()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "AI_KEY_PROVIDER", "본인 키로 쓸 수 없는 공급자예요.");
+        }
         String key = rawKey == null ? "" : rawKey.trim();
         if (key.length() < 20 || key.length() > 300 || key.chars().anyMatch(Character::isWhitespace)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "AI_KEY_FORMAT", "API 키 형식이 올바르지 않아요. 복사한 키를 그대로 붙여 넣어 주세요.");
         }
-        AiProvider provider = providers.get(props.byok().provider()); // 본인 키는 지금 Claude만
+        AiProvider.Type looksLike = guess(key);
+        if (looksLike != null && looksLike != chosen) { // 확인 호출 전에 잘못 고른 공급자를 알려 준다
+            throw new ApiException(HttpStatus.BAD_REQUEST, "AI_KEY_PROVIDER_MISMATCH",
+                    "이 키는 " + NAMES.get(looksLike) + " 키처럼 보여요. 공급자를 " + NAMES.get(looksLike) + "(으)로 골라 주세요.");
+        }
+        AiProvider provider = providers.get(chosen);
         try {
             provider.verify(key);
         } catch (AiProvider.ProviderException e) {
@@ -75,6 +89,20 @@ public class AiKeyService {
         entity.replace(provider.type(), cipher.encrypt(key), AiKeyCipher.VERSION, key.substring(key.length() - 4));
         keys.save(entity);
         return status(userId);
+    }
+
+    /** 키 앞부분으로 공급자를 짐작한다. 모르는 형식이면 null(확인 호출이 최종 판단) */
+    static AiProvider.Type guess(String key) {
+        if (key.startsWith("sk-ant-")) {
+            return AiProvider.Type.ANTHROPIC;
+        }
+        if (key.startsWith("AIza")) {
+            return AiProvider.Type.GEMINI;
+        }
+        if (key.startsWith("sk-")) {
+            return AiProvider.Type.OPENAI;
+        }
+        return null;
     }
 
     @Transactional

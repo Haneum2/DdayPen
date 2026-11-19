@@ -72,6 +72,9 @@ class AiApiTest {
     MockAiProvider claude;
 
     @Autowired
+    MockAiProvider gpt;
+
+    @Autowired
     MutableClock clock;
 
     @Autowired
@@ -88,6 +91,7 @@ class AiApiTest {
         jdbc.update("delete from users"); // 키·기록·과목·메모는 cascade로 함께 지워진다
         gemini.reset();
         claude.reset();
+        gpt.reset();
         clock.now = Instant.parse("2026-11-19T03:00:00Z");
         gateway.reopenService(); // 앞 테스트가 걸어 둔 "잠시 닫힘"을 푼다
         alice = save("alice");
@@ -106,6 +110,55 @@ class AiApiTest {
         assertThat(claude.keysUsed).containsExactly(ALICE_KEY);
         assertThat(jdbc.queryForList("select key_source || ':' || provider from ai_usage_logs order by id", String.class))
                 .containsExactly("SERVICE:GEMINI", "USER:ANTHROPIC");
+    }
+
+    // ---------- 본인 키 공급자: Claude · Gemini · GPT ----------
+
+    static final String GPT_KEY = "sk-proj-alice-gpt-key-0000000000-q1w2";
+    static final String GEMINI_KEY = "AIzaSyBob-gemini-key-00000000000-x9";
+
+    @Test
+    void 본인_키는_고른_공급자로_확인하고_그_공급자로_부른다() throws Exception {
+        registerAs(alice, "OPENAI", GPT_KEY).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownKey.provider").value("OPENAI"))
+                .andExpect(jsonPath("$.ownKey.last4").value("q1w2"))
+                .andExpect(jsonPath("$.ownKeyProviders").value(org.hamcrest.Matchers.contains("ANTHROPIC", "GEMINI", "OPENAI")));
+        registerAs(bob, "GEMINI", GEMINI_KEY).andExpect(status().isOk());
+
+        gateway.call(alice.id(), AiFeature.MEMO_ANALYSIS, REQ);
+        gateway.call(bob.id(), AiFeature.MEMO_ANALYSIS, REQ);
+
+        assertThat(gpt.keysUsed).containsExactly(GPT_KEY);
+        assertThat(gemini.keysUsed).containsExactly(GEMINI_KEY); // 서비스 키가 아니라 본인 키
+        assertThat(gpt.requests.get(0).user()).isEqualTo(SECRET_MEMO); // 본인 키는 가리지 않는다(지금과 같음)
+        assertThat(jdbc.queryForList("select key_source || ':' || provider from ai_usage_logs order by id", String.class))
+                .containsExactly("USER:OPENAI", "USER:GEMINI");
+    }
+
+    @Test
+    void 키_앞부분이_고른_공급자와_다르면_확인_호출_전에_알린다() throws Exception {
+        registerAs(alice, "OPENAI", ALICE_KEY).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("AI_KEY_PROVIDER_MISMATCH"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Claude")));
+        registerAs(alice, "ANTHROPIC", GEMINI_KEY).andExpect(jsonPath("$.code").value("AI_KEY_PROVIDER_MISMATCH"));
+        registerAs(alice, "GATEWAY", "gw-anything-0000000000000000").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("AI_KEY_PROVIDER")); // 게이트웨이는 서비스 전용
+        mvcAs(alice, get("/api/ai/status")).andExpect(jsonPath("$.ownKey").doesNotExist());
+    }
+
+    @Test
+    void 공급자를_안_보내면_예전처럼_Claude로_등록한다() throws Exception {
+        register(alice, ALICE_KEY).andExpect(jsonPath("$.ownKey.provider").value("ANTHROPIC"));
+    }
+
+    @Test
+    void 본인_GPT_키가_한도나_크레딧에_걸리면_본인_키_한도로_알린다() throws Exception {
+        registerAs(alice, "OPENAI", GPT_KEY).andExpect(status().isOk());
+        gpt.failCode = "CREDIT";
+        assertThat(catchApi(() -> gateway.call(alice.id(), AiFeature.MEMO_ANALYSIS, REQ)).getCode()).isEqualTo("AI_OWN_KEY_LIMIT");
+        gpt.failCode = "AUTH";
+        assertThat(catchApi(() -> gateway.call(alice.id(), AiFeature.MEMO_ANALYSIS, REQ)).getCode()).isEqualTo("AI_KEY_REJECTED");
+        assertThat(gateway.serviceAvailable()).isTrue(); // 본인 키 문제로 서비스 AI를 닫지 않는다
     }
 
     // ---------- 공급자 429 → 한도 소진 선택지 + 잠시 닫힘 ----------
@@ -286,6 +339,11 @@ class AiApiTest {
 
     private ResultActions register(AuthUser as, String key) throws Exception {
         return mvcAs(as, put("/api/ai/key").contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"" + key + "\"}"));
+    }
+
+    private ResultActions registerAs(AuthUser as, String provider, String key) throws Exception {
+        return mvcAs(as, put("/api/ai/key").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"provider\":\"" + provider + "\",\"apiKey\":\"" + key + "\"}"));
     }
 
     private ResultActions mvcAs(AuthUser user, MockHttpServletRequestBuilder req) throws Exception {

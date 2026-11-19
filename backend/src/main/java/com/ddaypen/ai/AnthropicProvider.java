@@ -20,10 +20,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class AnthropicProvider implements AiProvider {
 
-    private final AiProperties.Byok config;
+    private final AiProperties.Conn config;
 
     public AnthropicProvider(AiProperties props) {
-        this.config = props.byok();
+        this.config = props.providers().anthropic();
     }
 
     @Override

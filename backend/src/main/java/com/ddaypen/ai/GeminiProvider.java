@@ -13,17 +13,17 @@ import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /**
- * Gemini API 공급자(서비스 기본 AI, 무료 티어). Google 공식 Java SDK(google-genai)를 쓴다.
+ * Gemini API 공급자(서비스 기본 AI 무료 티어, 사용자 본인 키). Google 공식 Java SDK(google-genai)를 쓴다.
  * 429(분당 한도 rate_limit_exceeded, 일일 쿼터 quota_exceeded)는 SDK에서 재시도하지 않고 RATE_LIMIT로 넘긴다.
  * 게이트웨이가 받아서 서비스 기본 AI를 잠시 닫는다.
  */
 @Component
 public class GeminiProvider implements AiProvider {
 
-    private final AiProperties.DefaultAi config;
+    private final AiProperties.Conn config;
 
     public GeminiProvider(AiProperties props) {
-        this.config = props.defaultAi();
+        this.config = props.providers().gemini();
     }
 
     @Override

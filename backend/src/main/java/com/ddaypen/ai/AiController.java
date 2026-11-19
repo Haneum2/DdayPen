@@ -18,12 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/ai")
 public class AiController {
 
-    /** apiKey는 요청 본문으로만 받는다(URL·로그에 남지 않게) */
-    record KeyRequest(String apiKey) {
+    /** apiKey는 요청 본문으로만 받는다(URL·로그에 남지 않게). provider: ANTHROPIC·GEMINI·OPENAI, 비우면 ANTHROPIC */
+    record KeyRequest(AiProvider.Type provider, String apiKey) {
 
         @Override
         public String toString() {
-            return "KeyRequest[apiKey=***]";
+            return "KeyRequest[provider=" + provider + ", apiKey=***]";
         }
     }
 
@@ -40,7 +40,7 @@ public class AiController {
 
     @PutMapping("/key")
     public Status register(@AuthenticationPrincipal AuthUser me, @RequestBody KeyRequest req) {
-        return service.register(me.id(), req.apiKey());
+        return service.register(me.id(), req.provider(), req.apiKey());
     }
 
     @DeleteMapping("/key")
