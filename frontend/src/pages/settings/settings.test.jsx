@@ -170,7 +170,35 @@ test('AI 연동: 요금 안내를 보여 주고, 키를 확인해 연동하면 �
   expect(await within(box).findByText('••••a1b2')).toBeInTheDocument()
   expect(box).not.toHaveTextContent('sk-ant-api03-secret')
   const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/ai/key' && init?.method === 'PUT')
-  expect(JSON.parse(put[1].body)).toEqual({ apiKey: 'sk-ant-api03-secret-000000000000-a1b2' })
+  expect(JSON.parse(put[1].body)).toEqual({ provider: 'ANTHROPIC', apiKey: 'sk-ant-api03-secret-000000000000-a1b2' })
+})
+
+test('AI 연동: 공급자를 GPT로 고르면 안내와 입력 칸이 바뀌고 공급자와 함께 보낸다', async () => {
+  const gpt = { ...AI_STATUS, ownKey: { provider: 'OPENAI', last4: 'q1w2', createdAt: '2026-11-19T01:00:00Z' } }
+  const fetchMock = loggedIn({ 'PUT /ai/key': [200, gpt] })
+  renderAt('/settings')
+  await screen.findByLabelText('Claude API 키')
+  const box = screen.getByRole('region', { name: 'AI 연동' })
+  expect(within(box).getByRole('group', { name: 'AI 공급자' })).toBeInTheDocument()
+
+  fireEvent.click(within(box).getByLabelText('GPT'))
+  const input = within(box).getByLabelText('GPT API 키')
+  expect(box).toHaveTextContent('OpenAI 정책을 따라요')
+  expect(box).toHaveTextContent('platform.openai.com')
+  fireEvent.change(input, { target: { value: 'sk-proj-secret-0000000000000-q1w2' } })
+  fireEvent.click(within(box).getByRole('button', { name: '확인하고 연동하기' }))
+
+  expect(await within(box).findByText(/연동됨 · GPT 키/)).toBeInTheDocument()
+  const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/ai/key' && init?.method === 'PUT')
+  expect(JSON.parse(put[1].body)).toEqual({ provider: 'OPENAI', apiKey: 'sk-proj-secret-0000000000000-q1w2' })
+})
+
+test('AI 연동: 서비스 기본 AI가 학교 게이트웨이면 게이트웨이 안내를 보여 준다', async () => {
+  loggedIn({ 'GET /ai/status': [200, { ...AI_STATUS, serviceProvider: 'GATEWAY' }] })
+  renderAt('/settings')
+  const box = await screen.findByRole('region', { name: 'AI 연동' })
+  expect(await within(box).findByText(/학교 API Gateway, 시연용/)).toBeInTheDocument()
+  expect(box).not.toHaveTextContent('Gemini 무료 티어')
 })
 
 test('AI 연동: 확인에 실패하면 서버가 알려 준 이유를 보여 준다', async () => {

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import AiLimitDialog from '../../components/AiLimitDialog.jsx'
 import { aiLimitOf } from '../../components/aiLimit.js'
-import { MASKING_NOTICE, SENSITIVE_NOTICE, SERVICE_AI_NOTICE } from '../../components/aiNotice.js'
+import { MASKING_NOTICE, SENSITIVE_NOTICE, serviceAiNotice } from '../../components/aiNotice.js'
 import { Dialog } from '../../components/pickers.jsx'
 import { Button, Checkbox, ChoiceGroup, SubjectTag, TextInput } from '../../components/ui.jsx'
 import AskMyAi from './AskMyAi.jsx'
@@ -414,7 +414,7 @@ export default function NotesPage() {
 
       {!ownKey && (
         <ul className="notes__notice" aria-label="AI 안내">
-          <li>{SERVICE_AI_NOTICE}</li>
+          <li>{serviceAiNotice(aiStatus?.serviceProvider)}</li>
           <li>{MASKING_NOTICE}</li>
           <li>
             {SENSITIVE_NOTICE} <Link to="/settings#ai">AI 연동 설정 ›</Link>
