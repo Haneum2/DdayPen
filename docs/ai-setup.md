@@ -52,7 +52,7 @@ Gemini 무료 티어로 시연하려면 demo 프로필에서 `ddaypen.ai.default
 | `ddaypen.ai.providers.gemini.model` | `gemini-3.5-flash-lite` | 무료 티어가 있는 다른 모델로 바꿀 때(가격표에서 "Free of charge" 확인). 2026-11-19 확인: `gemini-3.8-flash`는 짧은 요청도 60초 넘게 응답이 없었고, `gemini-3.5-flash`는 "요청 폭주(503)"였고, flash-lite 계열은 2~4초. 본인 Gemini 키도 이 모델을 쓴다 |
 | `ddaypen.ai.providers.anthropic.model` | `claude-haiku-5-5` | 본인 Claude 키의 모델 |
 | `ddaypen.ai.providers.openai.model` / `reasoning-effort` | `gpt-6-luna` / `none` | 본인 GPT 키의 모델. gpt-6-luna는 2026-11-19 OpenAI 문서 기준 가장 저렴한 모델(100만 토큰당 입력 $0.10, 출력 $0.50) |
-| `ddaypen.ai.providers.*.timeout-seconds` / `max-retries` | 공급자별 | 응답이 느리거나 5xx가 잦을 때 |
+| `ddaypen.ai.providers.*.timeout-seconds` / `max-retries` | 공급자별 | 응답이 느리거나 5xx가 잦을 때 게이트웨이는 60초 / 1회(일정 문구가 약 40개 항목에 17.5초 걸려 늘림). 시간 초과도 1회 다시 부르므로 최악은 약 2분 |
 
 규칙 메모 분석의 표현 사전은 `application.yml`의 `ddaypen.memo-rules.*`(강조·제외·추측 표현)다.
 
