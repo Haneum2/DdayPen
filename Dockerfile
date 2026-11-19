@@ -12,10 +12,11 @@ FROM eclipse-temurin:17-jdk AS api
 WORKDIR /app/backend
 COPY backend/gradlew backend/build.gradle backend/settings.gradle ./
 COPY backend/gradle ./gradle
-RUN ./gradlew --no-daemon -q dependencies > /dev/null
+# Windows에서 커밋하면 실행 권한이 빠질 수 있어 sh로 실행한다
+RUN sh ./gradlew --no-daemon -q dependencies > /dev/null
 COPY backend/src ./src
 COPY --from=web /app/frontend/dist /app/frontend/dist
-RUN ./gradlew --no-daemon bootJar -PwithFrontend \
+RUN sh ./gradlew --no-daemon bootJar -PwithFrontend \
     && find build/libs -name '*.jar' ! -name '*-plain.jar' -exec cp {} /app/app.jar \;
 
 # 3) 실행: JRE만, root가 아닌 사용자로
