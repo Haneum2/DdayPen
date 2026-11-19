@@ -47,3 +47,22 @@ test('한도 소진: 선택지 세 가지를 보여 주고 각각 동작한다',
   expect(onAsk).toHaveBeenCalledTimes(1)
   expect(screen.queryByRole('button', { name: '본인 AI 연동하기' })).not.toBeInTheDocument()
 })
+
+test('본인 키 문제면 원인에 맞는 제목과 설정으로 가는 버튼을 보여 준다', () => {
+  render(
+    <AiLimitDialog
+      limit={{ code: 'AI_KEY_UNREADABLE', message: '등록한 API 키를 읽지 못했어요. 설정에서 키를 지우고 다시 등록해 주세요.', options: ['CONTINUE_WITHOUT_AI'] }}
+      onClose={() => {}}
+    />,
+  )
+  // "무료 AI를 쓸 수 없어요"로 뭉뚱그리지 않는다(점검 2026-11-19)
+  expect(screen.getByRole('dialog', { name: '등록한 API 키를 읽지 못했어요' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '설정에서 키 확인' })).toHaveAttribute('href', '/settings#ai')
+  expect(screen.getByRole('button', { name: 'AI 없이 규칙으로 계속하기' })).toBeInTheDocument()
+})
+
+test('AI 형식 오류는 형식 오류 제목, 설정 버튼은 없다', () => {
+  render(<AiLimitDialog limit={{ code: 'AI_BAD_OUTPUT', message: 'x', options: ['CONTINUE_WITHOUT_AI'] }} onClose={() => {}} />)
+  expect(screen.getByRole('dialog', { name: 'AI 결과를 읽지 못했어요' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '설정에서 키 확인' })).not.toBeInTheDocument()
+})

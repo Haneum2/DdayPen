@@ -292,6 +292,21 @@ class AiApiTest {
     }
 
     @Test
+    void 저장한_키를_풀지_못하면_500_대신_다시_등록하라고_알린다() throws Exception {
+        // 마스터 키(DDAYPEN_AI_KEY_SECRET)가 바뀐 상황: 저장된 암호문을 풀 수 없다(점검 2026-11-19, 전에는 500)
+        register(alice, ALICE_KEY).andExpect(status().isOk());
+        jdbc.update("update user_ai_keys set encrypted_key = 'v1:깨진값'");
+
+        ApiException e = catchApi(() -> gateway.call(alice.id(), AiFeature.MEMO_ANALYSIS, REQ));
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(e.getCode()).isEqualTo("AI_KEY_UNREADABLE");
+        assertThat(e.getExtra()).isEqualTo(Map.of("options", List.of("CONTINUE_WITHOUT_AI")));
+        assertThat(claude.keysUsed).isEmpty();
+        mvcAs(alice, delete("/api/ai/key")).andExpect(status().isOk()); // 복구: 지우고 다시 등록
+        register(alice, ALICE_KEY).andExpect(status().isOk());
+    }
+
+    @Test
     void 등록한_키가_나중에_거절되면_다시_등록하라고_알린다() throws Exception {
         register(alice, ALICE_KEY).andExpect(status().isOk());
         claude.failCode = "AUTH";

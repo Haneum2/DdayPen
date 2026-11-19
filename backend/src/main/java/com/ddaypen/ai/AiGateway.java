@@ -63,7 +63,13 @@ public class AiGateway {
         if (own.isPresent()) { // (1) 본인 키: 서비스 한도·예산·잠시 닫힘과 무관
             source = KeySource.USER;
             provider = providers.get(own.get().getProvider());
-            apiKey = cipher.decrypt(own.get().getEncryptedKey());
+            try {
+                apiKey = cipher.decrypt(own.get().getEncryptedKey());
+            } catch (IllegalStateException e) { // 마스터 키(DDAYPEN_AI_KEY_SECRET)가 바뀌었거나 비어 있음. 키·원문은 싣지 않는다
+                throw new ApiException(HttpStatus.CONFLICT, "AI_KEY_UNREADABLE",
+                        "등록한 API 키를 읽지 못했어요. 설정에서 키를 지우고 다시 등록해 주세요.",
+                        Map.of("options", FAIL_OPTIONS));
+            }
             toSend = request;
         } else { // (2) 서비스 기본 AI
             checkServiceAllowed(userId, feature);

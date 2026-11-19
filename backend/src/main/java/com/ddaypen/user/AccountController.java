@@ -40,10 +40,13 @@ public class AccountController {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final com.ddaypen.auth.UserSessions sessions;
 
-    public AccountController(UserRepository users, PasswordEncoder passwordEncoder) {
+    public AccountController(UserRepository users, PasswordEncoder passwordEncoder,
+            com.ddaypen.auth.UserSessions sessions) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.sessions = sessions;
     }
 
     @GetMapping
@@ -71,6 +74,7 @@ public class AccountController {
             throw new ApiException(HttpStatus.FORBIDDEN, "WRONG_PASSWORD", "비밀번호가 맞지 않아요.");
         }
         users.delete(user);
+        sessions.logoutAll(user.getLoginId()); // 다른 기기에 남은 로그인도 끊는다(지운 계정으로 요청이 들어오지 않게)
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();

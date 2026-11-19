@@ -24,7 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
+import jakarta.servlet.http.Cookie;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -76,15 +76,47 @@ class AuthFlowTest {
                 .andExpect(jsonPath("$.code").value("TOKEN_INVALID"));
 
         // 로그인 → 세션으로 /me 조회 → 로그아웃
-        MockHttpSession session = (MockHttpSession) login("student1", PASSWORD)
+        Cookie session = login("student1", PASSWORD)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loginId").value("student1"))
-                .andReturn().getRequest().getSession();
-        mvc.perform(get("/api/auth/me").session(session))
+                .andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/api/auth/me").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loginId").value("student1"));
-        mvc.perform(post("/api/auth/logout").session(session).with(csrf())).andExpect(status().isOk());
-        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/logout").cookie(session).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그인_세션은_DB에_14일_저장되고_쿠키는_HttpOnly로_브라우저를_닫아도_남는다() throws Exception {
+        createVerifiedUser("student10", "s10@example.com");
+        var res = login("student10", PASSWORD).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(res.getHeader("Set-Cookie")).contains("HttpOnly").contains("SameSite=Lax");
+        Cookie session = res.getCookie("SESSION");
+
+        assertThat(session.isHttpOnly()).isTrue();
+        assertThat(session.getMaxAge()).isEqualTo(14 * 24 * 3600);
+        // 서버 메모리가 아니라 DB에 있어 서버를 다시 켜도 로그인이 유지된다. 사용자 이름(아이디)으로 찾을 수 있다
+        assertThat(jdbc.queryForObject("select max_inactive_interval from spring_session where principal_name = ?",
+                Integer.class, "student10")).isEqualTo(14 * 24 * 3600);
+    }
+
+    @Test
+    void 비밀번호를_재설정하면_모든_기기의_로그인이_끊긴다() throws Exception {
+        createVerifiedUser("student11", "s11@example.com");
+        Cookie phone = login("student11", PASSWORD).andReturn().getResponse().getCookie("SESSION");
+        Cookie laptop = login("student11", PASSWORD).andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/api/auth/me").cookie(phone)).andExpect(status().isOk());
+
+        postJson("/api/auth/password-reset/request", "{\"email\":\"s11@example.com\"}").andExpect(status().isOk());
+        String token = lastMailToken("s11@example.com", "/password-reset/confirm?token=");
+        postJson("/api/auth/password-reset/confirm", "{\"token\":\"" + token + "\",\"newPassword\":\"newpass5678\"}")
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/auth/me").cookie(phone)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").cookie(laptop)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from spring_session where principal_name = ?", Integer.class,
+                "student11")).isZero();
     }
 
     @Test

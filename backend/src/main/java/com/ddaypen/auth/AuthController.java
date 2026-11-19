@@ -31,7 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     /** 세션에 저장되는 로그인 사용자 */
-    public record AuthUser(Long id, String loginId) implements Serializable {
+    /** 세션에 담는 로그인 사용자. getName()이 아이디라 세션 저장소가 사용자별로 세션을 찾는다(모든 기기 로그아웃) */
+    public record AuthUser(Long id, String loginId) implements Serializable, java.security.Principal {
+
+        @Override
+        public String getName() {
+            return loginId;
+        }
     }
 
     record SignupRequest(

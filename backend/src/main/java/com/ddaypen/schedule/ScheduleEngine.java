@@ -192,6 +192,9 @@ public final class ScheduleEngine {
             for (SubjectIn s : in.subjects()) {
                 if (s.examDate() != null && s.examDate().isAfter(start)) {
                     subjects.add(new SubjectState(s));
+                } else if (s.examDate() != null && !s.examDate().isBefore(today)) {
+                    // R10-3: 오늘 시험이거나 22시 이후에 만든 내일 시험: 넣을 날이 없다. 조용히 건너뛰지 않고 알린다
+                    warnings.add(new Warning("EXAM_TOO_SOON", s.id(), s.examDate()));
                 }
             }
             subjects.sort(Comparator.comparing((SubjectState s) -> s.in.examDate())
@@ -422,8 +425,10 @@ public final class ScheduleEngine {
         void placeImminent(SubjectState s) {
             s.imminent = true;
             warnings.add(new Warning("IMMINENT", s.in.id(), null));
+            boolean placed = false;
             if (s.fin != null && free.get(start) >= s.fin.total) {
                 put(start, s.fin, s.fin.total);
+                placed = true;
             }
             List<Unit> high = s.units.stream()
                     .filter(u -> u.kind == TaskKind.REVIEW && u.importance == Importance.HIGH && u.rem > 0)
@@ -432,7 +437,14 @@ public final class ScheduleEngine {
             for (Unit u : high) {
                 if (free.get(start) >= u.rem) {
                     put(start, u, u.rem);
+                    placed = true;
                 }
+            }
+            if (!placed && (s.fin != null || !high.isEmpty())) {
+                // R10-2: 오늘 시간이 없어 우선 항목을 하나도 못 넣었으면, 날짜 없는 제안으로 남기고 알린다(빈 화면 대신)
+                warnings.add(new Warning("IMMINENT_SHORT", s.in.id(), start));
+                s.units.stream().filter(u -> !high.contains(u)).forEach(u -> u.rem = 0);
+                return;
             }
             s.units.forEach(u -> u.rem = 0); // 나머지는 일정으로 만들지 않는다(부족분에도 넣지 않음)
             s.fin = null; // 넣지 못한 총정리도 부족분에 넣지 않는다
@@ -671,8 +683,9 @@ public final class ScheduleEngine {
                 for (Unit u : left) {
                     if (u.rem > 0) {
                         String title = u.baseTitle() + (count.containsKey(u) ? " (나머지)" : "");
-                        tasks.add(new Task(null, s.in.id(), u.itemId, u.kind, title, u.rem,
-                                new Reason("UNPLACED", "시간이 모자라 아직 날짜를 정하지 못했어요")));
+                        tasks.add(new Task(null, s.in.id(), u.itemId, u.kind, title, u.rem, new Reason("UNPLACED",
+                                s.imminent ? "내일 시험 · 오늘 시간이 모자라 못 넣은 우선 항목"
+                                        : "시간이 모자라 아직 날짜를 정하지 못했어요")));
                     }
                 }
             }

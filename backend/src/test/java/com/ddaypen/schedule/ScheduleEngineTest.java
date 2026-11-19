@@ -12,6 +12,7 @@ import com.ddaypen.schedule.ScheduleEngine.Plan;
 import com.ddaypen.schedule.ScheduleEngine.SubjectIn;
 import com.ddaypen.schedule.ScheduleEngine.Task;
 import com.ddaypen.schedule.ScheduleEngine.TaskKey;
+import com.ddaypen.schedule.ScheduleEngine.Warning;
 import com.ddaypen.subject.ExamWeight;
 import com.ddaypen.subject.Importance;
 import com.ddaypen.subject.Volume;
@@ -329,9 +330,36 @@ class ScheduleEngineTest {
     }
 
     @Test
-    void 오늘_시험인_과목은_일정을_만들지_않는다() {
+    void 오늘_시험인_과목은_일정을_만들지_않고_R10_3_경고를_붙인다() {
         Plan p = plan(LocalDateTime.of(2026, 11, 27, 9, 0), week(240, 300, 0), List.of(ds(nov(27), dsItems())));
         assertThat(p.tasks()).isEmpty();
+        assertThat(p.warnings()).containsExactly(new Warning("EXAM_TOO_SOON", DS, nov(27)));
+    }
+
+    @Test
+    void R10_3_22시_이후에_내일_시험_일정을_만들면_조용히_건너뛰지_않고_알린다() {
+        Plan p = plan(LocalDateTime.of(2026, 11, 26, 23, 0), week(240, 300, 0), List.of(ds(nov(27), dsItems())));
+        assertThat(p.tasks()).isEmpty();
+        assertThat(p.warnings()).containsExactly(new Warning("EXAM_TOO_SOON", DS, nov(27)));
+    }
+
+    @Test
+    void 지난_시험은_경고_없이_뺀다() {
+        Plan p = plan(LocalDateTime.of(2026, 11, 28, 9, 0), week(240, 300, 0), List.of(ds(nov(27), dsItems())));
+        assertThat(p.tasks()).isEmpty();
+        assertThat(p.warnings()).isEmpty();
+    }
+
+    @Test
+    void R10_2_내일_시험인데_오늘_시간이_0이면_우선_항목을_날짜_없는_제안으로_남긴다() {
+        Plan p = plan(LocalDateTime.of(2026, 11, 26, 10, 0), week(0, 0, 0), List.of(ds(nov(27), dsItems())));
+
+        assertThat(p.tasks()).isNotEmpty().allMatch(t -> t.date() == null);
+        assertThat(p.tasks()).extracting(Task::kind).containsOnly(TaskKind.FINAL, TaskKind.REVIEW);
+        assertThat(p.tasks()).extracting(Task::scopeItemId).doesNotContain(14L); // 보통 중요도(4장)는 제안하지 않는다
+        assertThat(p.tasks()).allMatch(t -> t.reason().text().startsWith("내일 시험 · 오늘 시간이 모자라"));
+        assertThat(p.warnings()).extracting(Warning::code).contains("IMMINENT", "IMMINENT_SHORT");
+        assertThat(p.shortage()).isNull(); // 임박 과목은 부족분·빼기 후보 대상이 아니다
     }
 
     // ---------- R11 고정 ----------

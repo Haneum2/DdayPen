@@ -40,6 +40,25 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
+    /**
+     * 로그인 세션 쿠키(Spring Session JDBC). 테스트·실서버·배포에서 똑같이 나오도록 직접 정한다:
+     * HttpOnly(스크립트에서 못 읽음), SameSite=Lax, 세션 유지 시간만큼 브라우저를 닫아도 남김. HTTPS 배포에서는 secure-cookie=true
+     */
+    @Bean
+    org.springframework.session.web.http.CookieSerializer sessionCookie(
+            @org.springframework.beans.factory.annotation.Value("${spring.session.timeout}") java.time.Duration timeout,
+            @org.springframework.beans.factory.annotation.Value("${ddaypen.session.secure-cookie:false}") boolean secure) {
+        org.springframework.session.web.http.DefaultCookieSerializer c =
+                new org.springframework.session.web.http.DefaultCookieSerializer();
+        c.setCookieName("SESSION");
+        c.setCookiePath("/");
+        c.setUseHttpOnlyCookie(true);
+        c.setSameSite("Lax");
+        c.setCookieMaxAge((int) timeout.toSeconds());
+        c.setUseSecureCookie(secure);
+        return c;
+    }
+
     /** 기본 BCrypt. 저장값에 {bcrypt} 접두사가 붙어 나중에 알고리즘을 바꿀 수 있다. */
     @Bean
     PasswordEncoder passwordEncoder() {

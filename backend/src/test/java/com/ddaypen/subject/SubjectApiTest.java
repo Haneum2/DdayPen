@@ -124,6 +124,19 @@ class SubjectApiTest {
     }
 
     @Test
+    void 시험_날짜는_10년_뒤_해까지만_받는다() throws Exception {
+        // 상한이 없으면 2999년 같은 날짜로 일정 미리보기가 날마다 돌아 수십 초 걸렸다(점검 2026-11-19)
+        LocalDate last = LocalDate.of(TODAY.getYear() + 10, 12, 31);
+        call(alice, post("/api/subjects"), subjectJson("먼 미래", last.plusDays(1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EXAM_DATE_TOO_FAR"));
+        long id = createSubject(alice, "자료구조", last); // 화면 휠의 마지막 날은 된다
+        call(alice, put("/api/subjects/" + id + "/exam"), examJson(LocalDate.of(2999, 12, 31), "1장"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EXAM_DATE_TOO_FAR"));
+    }
+
+    @Test
     void 시험이_지난_과목도_날짜를_안_바꾸면_범위는_고칠_수_있다() throws Exception {
         long id = createSubject(alice, "자료구조", TODAY.plusDays(1));
         jdbc.update("update exams set exam_date = ?", TODAY.minusDays(2)); // 시간이 흘러 시험이 지난 상황

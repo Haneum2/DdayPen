@@ -21,6 +21,8 @@ public class SubjectService {
 
     /** "오늘"의 기준. MVP는 국내 사용자 대상이라 한국 시간으로 고정한다. */
     public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    /** 시험 날짜 상한: 올해부터 이만큼 뒤 해까지(프론트 components/datetime.js YEARS_AHEAD와 같다) */
+    public static final int YEARS_AHEAD = 10;
     static final int COLOR_COUNT = 6;
 
     public record SubjectInput(String name, Integer color, ExamFormat examFormat, int difficulty, int studyAmount,
@@ -101,6 +103,11 @@ public class SubjectService {
         boolean dateChanged = exam == null || !exam.getDate().equals(input.date());
         if (dateChanged && input.date().isBefore(LocalDate.now(ZONE))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "EXAM_DATE_PAST", "시험 날짜는 오늘이나 그 이후여야 해요.");
+        }
+        // 화면의 날짜 휠과 같은 범위(올해부터 YEARS_AHEAD년 뒤까지). 먼 날짜는 일정 계산이 날마다 돌아 서버를 오래 붙잡는다
+        if (input.date().getYear() > LocalDate.now(ZONE).getYear() + YEARS_AHEAD) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EXAM_DATE_TOO_FAR",
+                    "시험 날짜는 " + (LocalDate.now(ZONE).getYear() + YEARS_AHEAD) + "년까지 정할 수 있어요.");
         }
         String scope = input.scope() == null || input.scope().isBlank() ? null : input.scope().trim();
         Exam updated = subject.examForUpdate();

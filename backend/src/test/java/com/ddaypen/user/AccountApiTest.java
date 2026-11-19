@@ -17,7 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
+import jakarta.servlet.http.Cookie;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,7 +49,7 @@ class AccountApiTest {
 
     @Test
     void 닉네임을_바꾸면_me와_계정정보에_나오고_없으면_아이디() throws Exception {
-        MockHttpSession s = loginAs("alice");
+        Cookie s = loginAs("alice");
         call(s, get("/api/auth/me")).andExpect(jsonPath("$.nickname").value("alice"));
 
         call(s, put("/api/account/nickname"), "{\"nickname\":\" 공부하는 앨리스 \"}")
@@ -67,8 +67,8 @@ class AccountApiTest {
 
     @Test
     void 계정_삭제는_비밀번호가_맞아야_하고_데이터와_세션이_사라지며_남의_계정은_그대로() throws Exception {
-        MockHttpSession alice = loginAs("alice");
-        MockHttpSession bob = loginAs("bob");
+        Cookie alice = loginAs("alice");
+        Cookie bob = loginAs("bob");
         String subject = "{\"name\":\"자료구조\",\"examFormat\":\"MIXED\",\"difficulty\":3,\"studyAmount\":3,"
                 + "\"exam\":{\"date\":\"" + LocalDate.now().plusDays(5) + "\",\"weight\":\"NORMAL\"}}";
         call(alice, post("/api/subjects"), subject).andExpect(status().isCreated());
@@ -89,6 +89,17 @@ class AccountApiTest {
     }
 
     @Test
+    void 계정을_지우면_다른_기기에_남은_로그인도_끊긴다() throws Exception {
+        Cookie phone = loginAs("carol");
+        Cookie laptop = login("carol"); // 같은 계정, 다른 기기
+        call(phone, delete("/api/account"), "{\"password\":\"secret123\"}").andExpect(status().isNoContent());
+
+        // 지운 계정의 세션으로 요청이 들어와 500·엉뚱한 409가 나던 일(점검 2026-11-19)
+        call(laptop, get("/api/account")).andExpect(status().isUnauthorized());
+        call(laptop, get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 로그인하지_않으면_401() throws Exception {
         mvc.perform(get("/api/account")).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/account").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -98,22 +109,27 @@ class AccountApiTest {
     // ---- helpers ----
 
     /** 인증된 계정을 만들고 실제 로그인 API로 세션을 받는다. */
-    private MockHttpSession loginAs(String loginId) throws Exception {
+    private Cookie loginAs(String loginId) throws Exception {
         User u = new User(loginId, loginId + "@example.com", encoder.encode("secret123"));
         u.verifyEmail();
         users.save(u);
-        return (MockHttpSession) mvc.perform(post("/api/auth/login").with(csrf())
+        return login(loginId);
+    }
+
+    /** 실제 로그인 API로 세션(DB)을 받고, 그 세션 쿠키를 돌려준다 */
+    private Cookie login(String loginId) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"loginId\":\"" + loginId + "\",\"password\":\"secret123\"}"))
                 .andExpect(status().isOk())
-                .andReturn().getRequest().getSession();
+                .andReturn().getResponse().getCookie("SESSION");
     }
 
-    private ResultActions call(MockHttpSession s, MockHttpServletRequestBuilder req) throws Exception {
-        return mvc.perform(req.session(s).with(csrf()));
+    private ResultActions call(Cookie s, MockHttpServletRequestBuilder req) throws Exception {
+        return mvc.perform(req.cookie(s).with(csrf()));
     }
 
-    private ResultActions call(MockHttpSession s, MockHttpServletRequestBuilder req, String json) throws Exception {
-        return mvc.perform(req.session(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
+    private ResultActions call(Cookie s, MockHttpServletRequestBuilder req, String json) throws Exception {
+        return mvc.perform(req.cookie(s).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 }

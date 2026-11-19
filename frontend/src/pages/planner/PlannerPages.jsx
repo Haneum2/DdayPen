@@ -235,6 +235,10 @@ function warningText(w, name) {
       return `${name(w.subjectId)}: 범위를 항목으로 나눠 넣으면 일정이 더 정확해져요.`
     case 'IMMINENT':
       return `${name(w.subjectId)}: 시험이 내일이라 총정리와 중요한 항목만 넣었어요.`
+    case 'EXAM_TOO_SOON':
+      return `${name(w.subjectId)}: 시험(${formatDateLabel(w.date)})까지 일정을 넣을 날이 남지 않았어요(오늘 시험이거나 밤 10시가 지났어요). 중요한 부분부터 직접 훑어 보세요.`
+    case 'IMMINENT_SHORT':
+      return `${name(w.subjectId)}: 내일 시험인데 오늘 공부 시간이 없어 우선 항목(총정리·중요한 복습)을 날짜 없이 제안해요. 설정에서 오늘 공부 시간을 넣으면 오늘 일정으로 넣어요.`
     case 'LOCKED_OVER_CAPACITY':
       return `${formatDateLabel(w.date)}: 고정한 항목이 그날 공부 시간보다 많아요.`
     default:
@@ -429,9 +433,18 @@ export function SchedulePreviewPage() {
     return (
       <main className="dp-page">
         {header}
-        <p className="planner__empty">
-          일정을 만들 시험이 없어요. <Link to="/subjects">과목 탭에서 시험 날짜를 넣어 주세요 ›</Link>
-        </p>
+        {preview.warnings.length > 0 ? (
+          // 시험이 너무 가까워 넣을 날이 없는 경우 등: "시험 날짜를 넣어 주세요"로 잘못 안내하지 않는다
+          <ul className="planner__warnings" aria-label="일정 안내">
+            {preview.warnings.map((w, i) => (
+              <li key={i}>{warningText(w, name)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="planner__empty">
+            일정을 만들 시험이 없어요. <Link to="/subjects">과목 탭에서 시험 날짜를 넣어 주세요 ›</Link>
+          </p>
+        )}
       </main>
     )
   }

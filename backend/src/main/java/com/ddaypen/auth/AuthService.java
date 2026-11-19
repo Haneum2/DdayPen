@@ -39,9 +39,11 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final EmailSender emailSender;
     private final String appBaseUrl;
+    private final UserSessions sessions;
 
     public AuthService(UserRepository users, AuthTokenRepository tokens, PasswordEncoder passwordEncoder,
-            EmailSender emailSender, @Value("${ddaypen.app-base-url}") String appBaseUrl) {
+            EmailSender emailSender, @Value("${ddaypen.app-base-url}") String appBaseUrl, UserSessions sessions) {
+        this.sessions = sessions;
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
@@ -140,6 +142,7 @@ public class AuthService {
         user.changePassword(passwordEncoder.encode(newPassword));
         user.verifyEmail(); // 메일 링크를 열었으니 이메일 소유가 확인된 것
         tokens.deleteUnused(user, AuthToken.Type.PASSWORD_RESET);
+        sessions.logoutAll(user.getLoginId()); // 탈취된 세션이 있어도 재설정하면 모든 기기에서 끊긴다
     }
 
     private void sendVerificationMail(User user, Instant now) {

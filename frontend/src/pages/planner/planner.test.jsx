@@ -236,6 +236,35 @@ test('재조정: 바뀐 날만 변경 전·후를 보여 주고, 그대로 두�
   expect(calls.some((c) => c.path === '/schedule/accept')).toBe(false)
 })
 
+test('미리보기: 시험이 너무 가까워 항목이 없으면 시험 날짜를 넣으라고 하지 않고 이유를 알린다', async () => {
+  stubApi({
+    ...signedIn,
+    'POST /schedule/preview': preview({
+      tasks: [],
+      days: [],
+      warnings: [{ code: 'EXAM_TOO_SOON', subjectId: 1, date: TODAY }],
+    }),
+  })
+  renderAt('/planner/new')
+  const notice = await screen.findByRole('list', { name: '일정 안내' })
+  expect(notice).toHaveTextContent('자료구조: 시험(')
+  expect(notice).toHaveTextContent('일정을 넣을 날이 남지 않았어요')
+  expect(screen.queryByText(/과목 탭에서 시험 날짜를 넣어 주세요/)).not.toBeInTheDocument()
+})
+
+test('미리보기: 내일 시험인데 오늘 시간이 없으면 우선 항목을 날짜 없이 제안한다고 알린다', async () => {
+  stubApi({
+    ...signedIn,
+    'POST /schedule/preview': preview({
+      tasks: [{ date: null, subjectId: 1, scopeItemId: null, kind: 'FINAL', title: '자료구조 총정리', minutes: 80, reason: { code: 'UNPLACED', text: '내일 시험 · 오늘 시간이 모자라 못 넣은 우선 항목' } }],
+      warnings: [{ code: 'IMMINENT', subjectId: 1, date: null }, { code: 'IMMINENT_SHORT', subjectId: 1, date: TODAY }],
+    }),
+  })
+  renderAt('/planner/new')
+  expect(await screen.findByText(/우선 항목\(총정리·중요한 복습\)을 날짜 없이 제안해요/)).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: '배치 못 한 항목' })).toHaveTextContent('자료구조 총정리')
+})
+
 test('미리보기 부족: 후보는 미리 체크되고, 빼고 다시 계산하면 exclude로 보낸다', async () => {
   const short = preview({
     tasks: [
