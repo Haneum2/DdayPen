@@ -43,7 +43,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** DB에서 입력을 모아 엔진을 돌리고, 사용자가 수락하면 저장한다. */
 @Service
@@ -83,9 +85,11 @@ public class ScheduleService {
     private final Clock clock;
     /** ponytail: 서버 한 대 기준 메모리 보관(사용자당 마지막 미리보기 하나). 여러 대면 공유 저장소로. 재시작으로 사라지면 규칙 문구로 저장된다 */
     private final Map<Long, Phrased> phrased = new ConcurrentHashMap<>();
+    private final TransactionTemplate readTx;
 
     public ScheduleService(ScheduleRules rules, SubjectService subjects, UserRepository users,
-            StudyTaskRepository tasks, NoteService notes, TaskPhraser phraser, Clock clock) {
+            StudyTaskRepository tasks, NoteService notes, TaskPhraser phraser, Clock clock,
+            PlatformTransactionManager txm) {
         this.engine = new ScheduleEngine(rules);
         this.subjects = subjects;
         this.users = users;
@@ -93,15 +97,17 @@ public class ScheduleService {
         this.notes = notes;
         this.phraser = phraser;
         this.clock = clock;
+        this.readTx = new TransactionTemplate(txm);
+        this.readTx.setReadOnly(true);
     }
 
     /** 규칙으로 일정을 계산하고 AI 문구를 붙인다. AI를 못 써도 규칙 문구로 끝난다(저장하지 않음) */
-    @Transactional(readOnly = true)
+    // 트랜잭션 없음: DB는 짧은 읽기 전용 트랜잭션에서 읽고, AI 호출(사용 기록 INSERT 포함)은 그 밖에서 한다
     public Preview preview(Long userId, Set<TaskKey> exclude) {
-        Plan plan = compute(userId, exclude);
+        Plan plan = readTx.execute(s -> compute(userId, exclude));
         String hash = hash(plan);
         Outcome outcome = cached(userId, hash).orElseGet(() -> {
-            Outcome o = phraser.phrase(userId, lines(userId, plan));
+            Outcome o = phraser.phrase(userId, readTx.execute(s -> lines(userId, plan)));
             if (o.ai()) { // 실패는 보관하지 않는다(다음 미리보기에서 다시 시도)
                 phrased.put(userId, new Phrased(hash, o, Instant.now(clock)));
             }

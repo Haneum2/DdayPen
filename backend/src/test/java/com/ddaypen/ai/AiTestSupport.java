@@ -26,6 +26,7 @@ public class AiTestSupport {
         public long outputTokens = 50;
         public String failCode; // null이 아니면 complete가 실패(RATE_LIMIT = 공급자 429)
         public String verifyFailCode; // null이 아니면 verify가 실패
+        public int readOnlyTxCalls; // 읽기 전용 트랜잭션 안에서 불린 횟수(PostgreSQL은 그 안에서 사용 기록 INSERT를 거부, H2는 통과)
 
         public MockAiProvider(Type type) {
             this.type = type;
@@ -39,6 +40,7 @@ public class AiTestSupport {
             outputTokens = 50;
             failCode = null;
             verifyFailCode = null;
+            readOnlyTxCalls = 0;
         }
 
         @Override
@@ -55,6 +57,9 @@ public class AiTestSupport {
         public Result complete(String apiKey, Request request) {
             keysUsed.add(apiKey);
             requests.add(request);
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                readOnlyTxCalls++;
+            }
             if (failCode != null) {
                 throw new ProviderException(failCode, "모의 실패");
             }

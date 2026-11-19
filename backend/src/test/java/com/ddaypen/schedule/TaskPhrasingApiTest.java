@@ -157,6 +157,7 @@ class TaskPhrasingApiTest {
 
             preview().andExpect(jsonPath("$.phrasing").value("AI")); // 같은 일정이면 보관한 문구를 다시 쓴다
             assertThat(gemini.requests).hasSize(1);
+            assertThat(gemini.readOnlyTxCalls).isZero(); // AI 사용 기록을 써야 하므로 읽기 전용 트랜잭션 밖에서 부른다
 
             call(post("/api/schedule/accept"), acceptBody(preview)).andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.endsWith("핵심 개념 정리")))
