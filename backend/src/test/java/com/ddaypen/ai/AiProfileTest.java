@@ -31,8 +31,9 @@ class AiProfileTest {
         assertThat(p.defaultAi().enabled()).isTrue();
         assertThat(p.defaultAi().provider()).isEqualTo(AiProvider.Type.GATEWAY);
         assertThat(p.serviceApiKey()).isEqualTo("k");
-        assertThat(p.serviceConfigured()).isTrue(); // 키만 넣으면 켜진다(모델은 claude-haiku-5-5로 정해 둠)
-        assertThat(p.providers().gateway().model()).isEqualTo("claude-haiku-5-5");
+        assertThat(p.serviceConfigured()).isTrue(); // 키만 넣으면 켜진다(모델은 gpt-6-luna로 정해 둠)
+        assertThat(p.providers().gateway().model()).isEqualTo("gpt-6-luna");
+        assertThat(p.providers().gateway().reasoningEffort()).isEqualTo("none"); // 추론 모델: 빼면 비싸고 느려짐
         assertThat(p.defaultAi().outputUsdPerMtok()).isPositive(); // billing이 안 오는 계정이라 단가로 추정
         assertThat(p.providers().gateway().baseUrl()).isEqualTo("https://factchat-cloud.mindlogic.ai/v1/gateway");
         assertThat(p.limitOf(AiFeature.MEMO_ANALYSIS)).isLessThan(20);
