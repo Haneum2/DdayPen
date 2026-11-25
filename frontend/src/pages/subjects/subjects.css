@@ -87,6 +87,11 @@
   color: var(--color-pen-red);
   border-color: var(--color-pen-red);
 }
+.dp-btn.subjects__delete-confirm {
+  background: var(--color-pen-red);
+  border-color: var(--color-pen-red);
+  color: var(--color-paper);
+}
 .subjects__error {
   color: var(--color-pen-red);
 }

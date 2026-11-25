@@ -146,3 +146,43 @@ test('범위 항목 이름이 비어 있으면 저장하지 않는다', () => {
   expect(validate(f, { today: '2026-11-18' }).scopeItems).toBe('이름이 빈 범위 항목이 있어요.')
   expect(validate({ ...f, examDate: '' }, { today: '2026-11-18' }).examDate).toBe('시험 날짜를 입력해 주세요.')
 })
+
+test('과목 삭제: 팝업에서 확인해야 지우고, 취소하면 그대로, 실패하면 팝업에 알린다', async () => {
+  let deleteStatus = 500
+  const fetchMock = vi.fn(async (url, options) => {
+    if (options?.method === 'DELETE')
+      return deleteStatus === 204 ? new Response(null, { status: 204 }) : json(500, { message: '삭제하지 못했어요.' })
+    if (url === '/api/auth/me') return json(200, { id: 1, loginId: 'student1' })
+    if (url === '/api/subjects/7')
+      return json(200, { id: 7, name: '자료구조', color: 2, examFormat: 'WRITTEN', difficulty: 4, studyAmount: 2, exam: null })
+    return json(200, [])
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const deletes = () => fetchMock.mock.calls.filter(([, o]) => o?.method === 'DELETE')
+  render(
+    <MemoryRouter initialEntries={['/subjects/7/edit']}>
+      <App />
+    </MemoryRouter>,
+  )
+
+  const open = await screen.findByRole('button', { name: '과목 삭제' })
+  fireEvent.click(open)
+  const dialog = screen.getByRole('dialog', { name: '과목을 삭제할까요?' })
+  expect(within(dialog).getByText('자료구조')).toBeInTheDocument()
+  expect(deletes()).toHaveLength(0)
+
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(dialog).not.toHaveAttribute('open'))
+  expect(deletes()).toHaveLength(0)
+
+  fireEvent.click(open)
+  fireEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('삭제하지 못했어요.')
+
+  deleteStatus = 204
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: '삭제' })).toBeEnabled())
+  fireEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  expect(await screen.findByRole('link', { name: '+ 과목 추가' })).toBeInTheDocument()
+  expect(deletes()).toHaveLength(2)
+  expect(deletes()[1][0]).toBe('/api/subjects/7')
+})

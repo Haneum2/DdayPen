@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { formatDateLabel, formatTimeLabel } from '../../components/datetime.js'
 import { daysUntil, todayString } from '../../components/dday.js'
-import { DateField, TimeField } from '../../components/pickers.jsx'
+import { DateField, Dialog, TimeField } from '../../components/pickers.jsx'
 import { Button, ChoiceGroup, DdayStamp, Mark, SubjectTag, TextInput } from '../../components/ui.jsx'
 import {
   COLORS,
@@ -200,13 +200,16 @@ export function SubjectFormPage() {
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [subjectName, setSubjectName] = useState('') // 저장된 이름(삭제 팝업용)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
 
   useEffect(() => {
     if (!id) return
     api(`/subjects/${id}`).then(
       (s) => {
         setForm(fromSubject(s))
+        setSubjectName(s.name)
         setOriginalDate(s.exam?.date ?? '')
       },
       (e) => setSubmitError(errorMessage(e)),
@@ -243,13 +246,21 @@ export function SubjectFormPage() {
   }
 
   async function remove() {
-    if (!confirmDelete) return setConfirmDelete(true)
+    setBusy(true)
+    setDeleteError(null)
     try {
       await api(`/subjects/${id}`, { method: 'DELETE' })
       navigate('/subjects')
     } catch (err) {
-      setSubmitError(errorMessage(err))
+      setDeleteError(errorMessage(err))
+    } finally {
+      setBusy(false)
     }
+  }
+
+  function closeDelete() {
+    setDeleting(false)
+    setDeleteError(null)
   }
 
   return (
@@ -322,9 +333,35 @@ export function SubjectFormPage() {
         </Button>
       </form>
       {id && (
-        <Button variant="secondary" className="subjects__delete" onClick={remove}>
-          {confirmDelete ? '정말 삭제 (되돌릴 수 없어요)' : '과목 삭제'}
-        </Button>
+        <>
+          <Button variant="secondary" className="subjects__delete" onClick={() => setDeleting(true)}>
+            과목 삭제
+          </Button>
+          <Dialog
+            open={deleting}
+            title="과목을 삭제할까요?"
+            onClose={closeDelete}
+            actions={
+              <>
+                <Button variant="secondary" onClick={closeDelete}>
+                  취소
+                </Button>
+                <Button className="subjects__delete-confirm" onClick={remove} disabled={busy}>
+                  삭제
+                </Button>
+              </>
+            }
+          >
+            <p>
+              <strong>{subjectName}</strong>의 시험·메모·일정(완료한 것 포함)이 모두 지워지고 되돌릴 수 없어요.
+            </p>
+            {deleteError && (
+              <p role="alert" className="subjects__error">
+                {deleteError}
+              </p>
+            )}
+          </Dialog>
+        </>
       )}
     </main>
   )
