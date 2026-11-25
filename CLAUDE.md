@@ -134,6 +134,6 @@ docs/       PRD 등 문서
 - 로그인 후 화면은 `layout/AppShell.jsx` 안에 라우트로 넣는다. **하단 바 5칸: 홈(요약) · 플래너(할 일 목록, F7·F8) · 캘린더(주간·월간 달력) · 과목 · 메모**, 설정은 상단 오른쪽 톱니바퀴. PRD 섹션 8의 하단 탭 4개(오늘·일정·과목·메모)를 사용자 결정(2026-11-18)으로 바꾼 것이다.
 - 플래너(`pages/planner/PlannerPages.jsx`: 오늘·날짜별·과목별, 일정 미리보기 `/planner/new`)와 캘린더(`pages/calendar/CalendarPage.jsx`)는 `pages/planner/tasks.js`의 `useTasks()`(불러오기·체크·고정)와 `TaskList`·`ProgressBar`를 같이 쓴다. 홈·과목 탭의 진도율도 같다.
 - 로고는 `components/Logo.jsx`(임시, 글자는 실제 텍스트로 한 자씩 떠오름), 아이콘은 `components/icons.jsx`.
-- 설정 화면은 박스 5개: 계정(아이디·이메일 표시, 닉네임, 로그아웃, 계정 삭제) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · AI 연동(`#ai`, 서비스 무료 AI·내 AI에 물어보기 안내, 접어 둔 "고급"에 본인 키(Claude·Gemini·GPT 선택) 등록·해제와 요금 안내) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
+- 설정 화면은 박스 6개: 닉네임(맨 위) · 테마 · 학습자 설정(유형은 팝업 선택, 요일별 공부 시간) · AI 연동(`#ai`, 서비스 무료 AI·내 AI에 물어보기 안내, 접어 둔 "고급"에 본인 키(Claude·Gemini·GPT 선택) 등록·해제와 요금 안내) · 계정(아이디·이메일 표시, 로그아웃, 계정 삭제) · 도움말(사용 가이드 `/help/guide`, 개인정보 처리방침 초안 `/help/privacy`).
 - 손글씨 폰트: Gaegu (SIL OFL 1.1, Google Fonts)
 - 스타일 확인 화면: `/style`

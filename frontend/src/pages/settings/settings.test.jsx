@@ -77,20 +77,50 @@ test('비밀번호 칸: 처음엔 가려져 있고 오른쪽 끝 버튼으로 �
   expect(input).toHaveAttribute('type', 'password')
 })
 
-test('설정은 계정·테마·학습자 설정·도움말 박스로 나뉜다', async () => {
+test('설정은 닉네임 박스로 시작해 계정·도움말 박스로 끝난다', async () => {
   loggedIn()
   renderAt('/settings')
 
-  for (const name of ['계정', '테마', '학습자 설정', '도움말']) {
-    expect(await screen.findByRole('region', { name })).toBeInTheDocument()
-  }
+  await screen.findByRole('region', { name: '닉네임' })
+  expect([...document.querySelectorAll('.settings-box__title')].map((h) => h.textContent)).toEqual([
+    '닉네임',
+    '테마',
+    '학습자 설정',
+    'AI 연동',
+    '계정',
+    '도움말',
+  ])
+  const nickname = screen.getByRole('region', { name: '닉네임' })
+  expect(within(nickname).getByLabelText('닉네임')).toHaveValue('공부왕')
   const account = screen.getByRole('region', { name: '계정' })
   expect(await within(account).findByText('s1@example.com')).toBeInTheDocument()
+  expect(within(account).queryByLabelText('닉네임')).toBeNull()
   expect(within(account).getByRole('button', { name: '로그아웃' })).toBeInTheDocument()
   expect(within(account).getByRole('button', { name: '계정 삭제' })).toBeInTheDocument()
   const help = screen.getByRole('region', { name: '도움말' })
   expect(within(help).getByRole('link', { name: /사용 가이드/ })).toHaveAttribute('href', '/help/guide')
   expect(within(help).getByRole('link', { name: /개인정보 처리방침/ })).toHaveAttribute('href', '/help/privacy')
+})
+
+test('닉네임: 빈칸은 막고, 저장하면 서버가 다듬은 이름을 보여 준다', async () => {
+  const fetchMock = loggedIn({
+    'PUT /account/nickname': [200, { loginId: 'student1', email: 's1@example.com', nickname: '새이름' }],
+  })
+  renderAt('/settings')
+  const box = await screen.findByRole('region', { name: '닉네임' })
+  const input = within(box).getByLabelText('닉네임')
+  const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
+
+  fireEvent.change(input, { target: { value: ' ' } })
+  fireEvent.click(within(box).getByRole('button', { name: '저장' }))
+  expect(within(box).getByRole('alert')).toHaveTextContent('닉네임을 입력해 주세요.')
+  expect(puts()).toHaveLength(0)
+
+  fireEvent.change(input, { target: { value: ' 새이름 ' } })
+  fireEvent.click(within(box).getByRole('button', { name: '저장' }))
+  expect(await within(box).findByText('닉네임을 바꿨어요.')).toBeInTheDocument()
+  expect(input).toHaveValue('새이름')
+  expect(JSON.parse(puts()[0][1].body)).toEqual({ nickname: ' 새이름 ' })
 })
 
 test('학습자 유형은 팝업에서 고르고, 확인하면 공부 시간은 그대로 둔 채 저장된다', async () => {

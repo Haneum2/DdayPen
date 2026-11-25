@@ -1,4 +1,4 @@
-// 설정: 계정 · 테마 · 학습자 설정 · AI 연동 · 도움말을 박스로 나눠 보여 준다.
+// 설정: 닉네임 · 테마 · 학습자 설정 · AI 연동 · 계정 · 도움말을 박스로 나눠 보여 준다.
 import { useEffect, useId, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client.js'
@@ -52,34 +52,17 @@ function Status({ message }) {
   )
 }
 
-// ---------- 계정 ----------
-function AccountBox() {
-  const { setMe, refresh } = useSession()
-  const navigate = useNavigate()
-  const [account, setAccount] = useState(null)
-  const [nickname, setNickname] = useState('')
+// ---------- 닉네임 ----------
+function NicknameBox() {
+  const { me, refresh } = useSession()
+  const [nickname, setNickname] = useState(me.nickname ?? me.loginId)
   const [message, setMessage] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const [password, setPassword] = useState('')
-  const [deleteError, setDeleteError] = useState(null)
-  const [loadError, setLoadError] = useState(null)
-
-  useEffect(() => {
-    api('/account').then(
-      (a) => {
-        setAccount(a)
-        setNickname(a.nickname)
-      },
-      (err) => setLoadError(errorText(err)),
-    )
-  }, [])
 
   async function saveNickname(e) {
     e.preventDefault()
     if (!nickname.trim()) return setMessage({ error: true, text: '닉네임을 입력해 주세요.' })
     try {
       const a = await api('/account/nickname', { method: 'PUT', body: { nickname } })
-      setAccount(a)
       setNickname(a.nickname)
       await refresh() // 홈 인사말 등에 바로 반영
       setMessage({ text: '닉네임을 바꿨어요.' })
@@ -87,6 +70,42 @@ function AccountBox() {
       setMessage({ error: true, text: errorText(err) })
     }
   }
+
+  return (
+    <Box title="닉네임">
+      <form onSubmit={saveNickname} noValidate className="settings-row">
+        <TextInput
+          label="닉네임"
+          value={nickname}
+          maxLength={12}
+          onChange={(e) => {
+            setNickname(e.target.value)
+            setMessage(null)
+          }}
+          hint="홈에서 이 이름으로 불러 드려요 (12자까지)"
+        />
+        <Button type="submit" variant="secondary">
+          저장
+        </Button>
+      </form>
+      <Status message={message} />
+    </Box>
+  )
+}
+
+// ---------- 계정 ----------
+function AccountBox() {
+  const { setMe } = useSession()
+  const navigate = useNavigate()
+  const [account, setAccount] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [password, setPassword] = useState('')
+  const [deleteError, setDeleteError] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+
+  useEffect(() => {
+    api('/account').then(setAccount, (err) => setLoadError(errorText(err)))
+  }, [])
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' })
@@ -121,22 +140,6 @@ function AccountBox() {
         <dt>이메일</dt>
         <dd>{account.email}</dd>
       </dl>
-      <form onSubmit={saveNickname} noValidate className="settings-row">
-        <TextInput
-          label="닉네임"
-          value={nickname}
-          maxLength={12}
-          onChange={(e) => {
-            setNickname(e.target.value)
-            setMessage(null)
-          }}
-          hint="홈에서 이 이름으로 불러 드려요 (12자까지)"
-        />
-        <Button type="submit" variant="secondary">
-          저장
-        </Button>
-      </form>
-      <Status message={message} />
       <div className="settings-actions">
         <Button variant="secondary" onClick={logout}>
           로그아웃
@@ -484,10 +487,11 @@ export default function SettingsPage() {
   return (
     <main className="dp-page">
       <h1 className="dp-title">설정</h1>
-      <AccountBox />
+      <NicknameBox />
       <ThemeBox />
       <LearnerBox />
       <AiBox />
+      <AccountBox />
       <HelpBox />
     </main>
   )
