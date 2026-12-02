@@ -2,6 +2,7 @@ package com.ddaypen.auth;
 
 import com.ddaypen.common.ApiException;
 import com.ddaypen.mail.EmailSender;
+import com.ddaypen.mail.MailRateLimiter;
 import com.ddaypen.user.User;
 import com.ddaypen.user.UserRepository;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +15,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,29 +36,32 @@ public class AuthService {
     static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository users;
     private final AuthTokenRepository tokens;
     private final PasswordEncoder passwordEncoder;
     private final EmailSender emailSender;
+    private final MailRateLimiter mailLimiter;
     private final String appBaseUrl;
     private final UserSessions sessions;
     /** 시연 기간에만: 가입하면 바로 인증된 계정(메일 없음). 메일 발송이 보류인 배포에서 쓴다. 시연이 끝나면 끈다 */
     private final boolean skipEmailVerification;
 
     public AuthService(UserRepository users, AuthTokenRepository tokens, PasswordEncoder passwordEncoder,
-            EmailSender emailSender, @Value("${ddaypen.app-base-url}") String appBaseUrl, UserSessions sessions,
+            EmailSender emailSender, MailRateLimiter mailLimiter, @Value("${ddaypen.app-base-url}") String appBaseUrl, UserSessions sessions,
             @Value("${ddaypen.auth.skip-email-verification:false}") boolean skipEmailVerification) {
         this.sessions = sessions;
         this.skipEmailVerification = skipEmailVerification;
         if (skipEmailVerification) {
-            org.slf4j.LoggerFactory.getLogger(AuthService.class).warn(
+            log.warn(
                     "email verification is SKIPPED (demo only): turn off ddaypen.auth.skip-email-verification after the demo");
         }
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
         this.emailSender = emailSender;
+        this.mailLimiter = mailLimiter;
         this.appBaseUrl = appBaseUrl;
     }
 
@@ -146,7 +152,7 @@ public class AuthService {
                 .filter(user -> cooledDown(user, AuthToken.Type.PASSWORD_RESET))
                 .ifPresent(user -> {
                     String token = issueToken(user, AuthToken.Type.PASSWORD_RESET, Instant.now());
-                    emailSender.send(user.getEmail(), "[디데이펜] 비밀번호 재설정",
+                    deliver(AuthToken.Type.PASSWORD_RESET, user.getEmail(), "[디데이펜] 비밀번호 재설정",
                             "아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 30분 동안 한 번만 쓸 수 있어요.\n"
                                     + appBaseUrl + "/password-reset/confirm?token=" + token);
                 });
@@ -163,10 +169,28 @@ public class AuthService {
 
     private void sendVerificationMail(User user, Instant now) {
         String token = issueToken(user, AuthToken.Type.EMAIL_VERIFY, now);
-        emailSender.send(user.getEmail(), "[디데이펜] 이메일 인증",
+        deliver(AuthToken.Type.EMAIL_VERIFY, user.getEmail(), "[디데이펜] 이메일 인증",
                 user.getLoginId() + "님, 아래 링크를 눌러 이메일 인증을 마쳐 주세요. 링크는 24시간 동안 한 번만 쓸 수 있어요.\n"
                         + "가입하고 15일 안에 인증하지 않으면 계정이 자동으로 지워져요.\n"
                         + appBaseUrl + "/verify-email?token=" + token);
+    }
+
+    /**
+     * 메일을 보낸다. 실패하거나 하루 상한이면 WARN만 남기고 넘어간다(가입·요청은 성공, 토큰은 남아 재발송으로 복구).
+     * 로그에는 종류와 실패 이유(상태 코드 등)만: 키·받는 주소·링크는 남기지 않는다.
+     */
+    private void deliver(AuthToken.Type type, String to, String subject, String body) {
+        if (!mailLimiter.tryDailySlot()) {
+            log.warn("mail daily limit reached: not sent (type={})", type);
+            return;
+        }
+        try {
+            emailSender.send(to, subject, body);
+        } catch (EmailSender.SendFailed e) {
+            log.warn("mail send failed (type={}, reason={})", type, e.getMessage());
+        } catch (RuntimeException e) {
+            log.warn("mail send failed (type={}, reason={})", type, e.getClass().getSimpleName());
+        }
     }
 
     /** 이전 미사용 토큰을 지우고 새 토큰을 발급해 원문을 돌려준다(원문은 메일로만 나간다). */

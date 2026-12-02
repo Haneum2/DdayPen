@@ -1,5 +1,6 @@
 package com.ddaypen.auth;
 
+import com.ddaypen.mail.MailRateLimiter;
 import com.ddaypen.user.User;
 import com.ddaypen.user.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,9 +74,11 @@ public class AuthController {
     private final AuthService authService;
     private final SecurityContextRepository securityContextRepository;
     private final UserRepository users;
+    private final MailRateLimiter mailLimiter;
 
     public AuthController(AuthService authService, SecurityContextRepository securityContextRepository,
-            UserRepository users) {
+            UserRepository users, MailRateLimiter mailLimiter) {
+        this.mailLimiter = mailLimiter;
         this.authService = authService;
         this.securityContextRepository = securityContextRepository;
         this.users = users;
@@ -94,7 +97,8 @@ public class AuthController {
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse signup(@Valid @RequestBody SignupRequest req) {
+    public UserResponse signup(@Valid @RequestBody SignupRequest req, HttpServletRequest request) {
+        mailLimiter.checkRequest(req.email(), request.getRemoteAddr());
         return UserResponse.of(authService.signup(req.loginId(), req.password(), req.email()));
     }
 
@@ -104,7 +108,8 @@ public class AuthController {
     }
 
     @PostMapping("/resend-verification")
-    public void resendVerification(@Valid @RequestBody EmailRequest req) {
+    public void resendVerification(@Valid @RequestBody EmailRequest req, HttpServletRequest request) {
+        mailLimiter.checkRequest(req.email(), request.getRemoteAddr());
         authService.resendVerification(req.email());
     }
 
@@ -138,7 +143,8 @@ public class AuthController {
     }
 
     @PostMapping("/password-reset/request")
-    public void requestPasswordReset(@Valid @RequestBody EmailRequest req) {
+    public void requestPasswordReset(@Valid @RequestBody EmailRequest req, HttpServletRequest request) {
+        mailLimiter.checkRequest(req.email(), request.getRemoteAddr());
         authService.requestPasswordReset(req.email());
     }
 

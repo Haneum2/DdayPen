@@ -88,7 +88,7 @@ docs/       PRD 등 문서
 - 실행: `./gradlew bootRun` → http://localhost:8080/api/health (서비스 기본 AI 꺼짐). 시연(게이트웨이 AI 켬): `./gradlew bootRun --args="--spring.profiles.active=demo"`
 - 테스트: `./gradlew test` (PostgreSQL 없이 H2 메모리 DB로 동작, `test` 프로필)
 - DB 스키마: Flyway (`src/main/resources/db/migration`). 엔티티를 바꾸면 새 `V<n>__*.sql`을 추가한다(`ddl-auto=validate`).
-- 개발 환경 메일: 실제로 보내지 않고 백엔드 로그에 인증·재설정 링크를 출력한다(`LoggingEmailSender`, `prod` 프로필에선 꺼짐).
+- 개발 환경 메일: 실제로 보내지 않고 백엔드 로그에 인증·재설정 링크를 출력한다(`LoggingEmailSender`, `ddaypen.mail.provider=log` 기본, prod에서 log면 시작 실패).
 
 ### 프론트엔드 (`frontend/`, Vite · React)
 
@@ -102,7 +102,7 @@ docs/       PRD 등 문서
 
 - 한 서버로 서비스: `Dockerfile`이 프론트를 빌드해 `bootJar -PwithFrontend`로 jar의 `static/`에 넣는다. 화면 주소는 `web/SpaConfig`가 `index.html`로, 보안 설정은 `/api/**`만 로그인 필요(그 밖은 프론트 파일). 같은 주소라 CORS 설정 없음.
 - `prod` 프로필(`application-prod.properties`): 포트 `${PORT:10000}`, 프록시 헤더 인식, Secure 쿠키, 서비스 AI 끔·월 예산 0. DB는 Neon 무료 PostgreSQL(만료 없음, 쉬면 잠듦이라 `hikari.minimum-idle=0`): `DATABASE_URL`(postgres://·postgresql://)을 시작할 때 JDBC로 바꾼다(`web/DatabaseUrl`, `DDAYPEN_DB_URL`이 있으면 그것이 우선).
-- 메일은 보류: prod는 `mail/DisabledEmailSender`(보내지 않고 토큰도 안 남김). 개발용 `LoggingEmailSender`는 prod가 아닐 때만. 시연 기간에는 `ddaypen.auth.skip-email-verification=true`(Render 환경 변수 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION`)로 가입 즉시 인증, 미인증 계정은 로그인하며 인증(기본 꺼짐, 시연 뒤 끄기).
+- 메일(`mail/`): `ddaypen.mail.provider`(`DDAYPEN_MAIL_PROVIDER`)로 `LoggingEmailSender`(log)·`DisabledEmailSender`(disabled, prod 기본, 토큰 안 남김)·`BrevoEmailSender`(brevo, Brevo HTTPS API, 키 `DDAYPEN_BREVO_API_KEY`·발신 `DDAYPEN_MAIL_FROM`)를 고른다(설정 검사는 `MailProperties`). `AuthService.deliver`는 발송 실패·하루 상한이면 WARN(종류·이유만)만 남기고 가입·요청은 성공(재발송으로 복구). `MailRateLimiter`: 가입·인증 재발송·재설정 요청을 이메일당·IP당 1시간 횟수로 막고(429 `MAIL_RATE_LIMITED`), 발송은 최근 24시간 상한(Brevo 무료 하루 300통 보호). 수치는 `ddaypen.mail.*`, 테스트 프로필은 한도를 크게 둔다. 시연 기간에는 `ddaypen.auth.skip-email-verification=true`(Render 환경 변수 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION`)로 가입 즉시 인증, 미인증 계정은 로그인하며 인증(기본 꺼짐, 시연 뒤 끄기).
 - `render.yaml`: 무료 웹(Docker, 싱가포르, `/api/health`)만. `DATABASE_URL`은 `sync: false`(Neon 연결 문자열을 Render 화면에서 직접 넣음), `DDAYPEN_AI_KEY_SECRET`은 Render가 생성. 마이그레이션은 추가만(롤백해도 DB는 안 되돌아감).
 
 ### 환경 변수
@@ -115,6 +115,8 @@ docs/       PRD 등 문서
 | `DDAYPEN_DB_USERNAME` | DB 사용자 |
 | `DDAYPEN_DB_PASSWORD` | DB 비밀번호 |
 | `DDAYPEN_APP_BASE_URL` | 인증·재설정 메일 링크의 프론트 주소 (기본 `http://localhost:5173`) |
+| `DDAYPEN_MAIL_PROVIDER` | 메일 발송 방식 `log`(기본)·`disabled`(prod 기본)·`brevo` |
+| `DDAYPEN_BREVO_API_KEY` / `DDAYPEN_MAIL_FROM` | Brevo API 키와 Brevo에서 인증한 발신 주소(brevo일 때 필수) |
 | `DDAYPEN_AI_DEFAULT_API_KEY` | 서비스 기본 AI(Gemini API 무료 티어) 키. 비우면 무료 AI 없이 규칙 기반 기능만 동작 |
 | `DDAYPEN_AI_GATEWAY_API_KEY` | 학교(국립목포대학교) API Gateway 키. `demo` 프로필에서 서비스 기본 AI로 쓴다(개발·시연용, 공개 배포에 넣지 않음) |
 | `DDAYPEN_AI_KEY_SECRET` | 사용자 AI 키 암호화용 AES-256 키(base64 32바이트, 예: `openssl rand -base64 32`). 바꾸면 저장된 키를 풀 수 없음 |

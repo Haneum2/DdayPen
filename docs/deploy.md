@@ -9,7 +9,7 @@
 | 웹 서버 | Render 무료 웹 서비스(Docker), 싱가포르 리전 | `render.yaml`(Blueprint)로 만든다 |
 | DB | **Neon 무료 PostgreSQL 17**, AWS 싱가포르 리전 (2026-12-02 결정) | 만료가 없다. 처음엔 Render 무료 DB였으나 30일 만료 때문에 옮겼다(6.3) |
 | 구조 | **한 서버로 묶기** | `Dockerfile`이 프론트를 빌드해 백엔드 jar의 `static/`에 넣는다. 주소가 하나라 CORS가 필요 없다 |
-| 메일 | **보류** | 무료 웹 서비스는 메일 포트(465·587)가 막혀 있다. 가입 인증은 관리자가 DB에서 처리한다(5.2) |
+| 메일 | **Brevo HTTPS API** (2026-12-02) | 무료 웹 서비스는 메일 포트(465·587)가 막혀 있어 HTTPS API로 보낸다. 켜기 전(기본 `disabled`)에는 인증 생략 스위치나 관리자 인증 처리(5.2) |
 | 서비스 AI | **끔** | 규칙 분석·내 AI에 물어보기·본인 키만. 학교 게이트웨이는 학교 확인 전까지 demo에서만 |
 
 **무료 플랜의 한계 (Render 문서 기준, 2026-11-19 확인)**
@@ -36,6 +36,9 @@ Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다.
 | `DDAYPEN_AI_DEFAULT_API_KEY` | (비움) | 넣지 않는다(서비스 AI 끔, 5.3) |
 | `DDAYPEN_AI_GATEWAY_API_KEY` | (비움) | **넣지 않는다**(학교 게이트웨이는 공개 서비스 사용 확인 전) |
 | `PORT` | (비움) | 넣지 않는다. Render는 10000번으로 보내고 앱도 기본 10000이다 |
+| `DDAYPEN_MAIL_PROVIDER` | (비움) 또는 `brevo` | 비우면 `disabled`(보내지 않음). 메일을 켤 때 `brevo`(5.2). prod에서 `log`는 시작 실패 |
+| `DDAYPEN_BREVO_API_KEY` | (비움) | 메일을 켤 때만. Brevo API 키(비밀 값, 5.2) |
+| `DDAYPEN_MAIL_FROM` | (비움) | 메일을 켤 때만. Brevo에서 인증한 발신 주소 |
 | `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` | (비움) | **시연 기간에만** `true`. 가입하면 메일 없이 바로 로그인(5.2). 시연이 끝나면 지운다 |
 
 로컬 `backend/.env`는 이미지에 들어가지 않는다(`.dockerignore`).
@@ -104,7 +107,7 @@ PC 브라우저와 **휴대폰 브라우저(안드로이드 Chrome, 아이폰 Sa
 
 - [ ] `https://<서비스>.onrender.com`이 자물쇠(HTTPS)와 함께 열리고 스플래시 → 온보딩이 나온다
 - [ ] 주소창에 `/planner`를 직접 치거나 새로고침해도 화면이 열린다(404가 아님)
-- [ ] **가입:** 아이디·비밀번호·이메일 입력 → "메일을 확인해 주세요" 화면(메일은 보류라 실제로 오지 않음)
+- [ ] **가입:** 아이디·비밀번호·이메일 입력 → "메일을 확인해 주세요" 화면(메일을 켰으면 인증 메일이 온다. 스팸함도 확인)
 - [ ] **인증:** 인증 생략을 켰으면 "가입이 끝났어요. 로그인해 주세요"와 함께 로그인 화면으로 간다. 껐으면 5.2의 SQL로 관리자가 인증 처리
 - [ ] **로그인** → 홈. 개발자 도구 → Application → Cookies에서 `SESSION`이 `Secure`·`HttpOnly`인지
 - [ ] 설정 → 학습자 설정에서 요일별 공부 시간 저장
@@ -132,23 +135,58 @@ PC 브라우저와 **휴대폰 브라우저(안드로이드 Chrome, 아이폰 Sa
 select version, description, success from flyway_schema_history order by installed_rank;
 ```
 
-### 5.2 이메일 (보류 중)
+### 5.2 이메일 (Brevo HTTPS API)
 
-- prod에서는 `DisabledEmailSender`가 동작한다. 메일을 보내지 않고, 인증·재설정 링크와 받는 주소도 로그에 남기지 않는다(로그에는 `mail disabled` 한 줄만).
-- **시연 기간에는 인증을 생략할 수 있다(추천):** Render 서비스 → **Environment**에 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` = `true`를 넣고 저장한다. Render가 서버를 다시 시작한다.
-  - 가입하면 메일 없이 바로 정식 계정이 되어 로그인 화면으로 간다.
-  - 켜기 전에 가입해 인증을 못 한 사람도 비밀번호가 맞게 로그인하면 그때 인증된다.
-  - 켜져 있으면 서버 로그에 `email verification is SKIPPED (demo only)` 경고가 시작할 때마다 남는다.
-  - **시연이 끝나면 이 환경 변수를 지운다.** 켜 둔 동안에는 남의 이메일 주소로도 가입할 수 있다.
-- **인증 생략을 끈 상태에서 가입한 사람 인증 처리(관리자):**
+Render 무료 웹은 메일 포트(465·587)가 막혀 있어, 메일은 **Brevo 트랜잭션 메일 API(HTTPS)** 로 보낸다(`mail/BrevoEmailSender`). Brevo 무료 플랜은 하루 300통(2026-12-02 Brevo 안내 기준).
+
+**발송 방식(`DDAYPEN_MAIL_PROVIDER`)**
+
+| 값 | 동작 | 쓰는 곳 |
+| --- | --- | --- |
+| `log` | 보내지 않고 백엔드 로그에 메일 내용(링크 포함)을 출력 | 로컬 기본. **prod에서 고르면 서버가 시작되지 않는다**(링크가 로그에 남으면 로그를 볼 수 있는 사람이 남의 계정을 인증할 수 있음) |
+| `disabled` | 보내지 않고 `mail disabled` 한 줄만 남김(링크·주소 없음) | prod 기본 |
+| `brevo` | Brevo API로 발송. `DDAYPEN_BREVO_API_KEY`·`DDAYPEN_MAIL_FROM`이 없으면 서버가 시작되지 않는다 | 배포 |
+
+**Brevo 준비 (화면 조작, 값은 직접 넣는다)**
+
+1. Brevo 가입 → 계정 활성화(가입 메일 인증, 프로필 입력).
+2. **발신자 등록:** Settings → **Senders, Domains & Dedicated IPs** → **Senders** → **Add a sender**. 보내는 사람 이름 `디데이펜`과 주소를 넣고, 그 주소로 온 확인 메일(코드)로 인증한다.
+   - **Gmail 같은 무료 메일 주소는 인증(DKIM·DMARC)을 할 수 없다.** Brevo는 이런 발신 주소를 임시로 `@brevosend.com` 주소로 바꿔 보낸다(Brevo 도움말). 보내지기는 하지만 스팸함으로 갈 수 있다.
+   - 확실하게 보내려면 **자기 도메인**을 사서 Domains → **Authenticate this email domain**으로 DNS(Brevo 코드·DKIM·DMARC)를 등록하고, 그 도메인 주소(예: `noreply@도메인`)를 발신자로 쓴다.
+3. **API 키 발급:** 오른쪽 위 계정 메뉴 → **SMTP & API** → **API Keys** → **Generate a new API key**. 키(`xkeysib-…`)는 한 번만 보이니 바로 Render에 넣는다. 채팅·문서·저장소에 붙여 넣지 않는다.
+   - 화면 이름은 Brevo가 바꿀 수 있다. 메뉴가 다르면 Brevo 도움말에서 "API key", "sender"로 찾는다.
+
+**Render 환경 변수 (서비스 → Environment)**
+
+| 이름 | 값 |
+| --- | --- |
+| `DDAYPEN_MAIL_PROVIDER` | `brevo` |
+| `DDAYPEN_BREVO_API_KEY` | 3에서 만든 키(비밀 값) |
+| `DDAYPEN_MAIL_FROM` | 2에서 인증한 발신 주소 |
+| `DDAYPEN_APP_BASE_URL` | 비움(메일 링크는 Render 주소 `https://ddaypen.onrender.com`). 자체 도메인을 쓸 때만 넣는다 |
+| `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` | **지운다**(메일 인증을 실제로 쓰려면) |
+
+저장하면 서버가 다시 시작된다. 확인: 새 이메일로 가입 → 메일함(스팸함 포함)에 "[디데이펜] 이메일 인증" → 링크로 인증 → 로그인. Brevo 화면의 **Transactional → Logs**(또는 Statistics)에서 발송 기록도 볼 수 있다.
+
+**동작 규칙**
+
+- 인증 링크 24시간, 재설정 링크 30분, 둘 다 1회용. 토큰은 해시만 저장한다. 같은 사람에게 다시 보내려면 60초를 기다린다.
+- **발송에 실패해도 가입·재설정 요청은 성공**한다. 로그에 `mail send failed (type=EMAIL_VERIFY, reason=status=401)`처럼 종류와 이유만 남는다(키·주소·링크 없음). 사용자는 "인증 메일 다시 보내기" 버튼(60초 뒤)으로 다시 받는다.
+  - `status=401`: 키가 틀림 · `status=400`: 발신 주소가 인증되지 않음 등 · `network …`: Brevo에 닿지 못함.
+- **남용 방지**(메모리, 서버 한 대 기준): 가입·인증 재발송·재설정 요청을 합쳐 **이메일당 1시간 5번, IP당 1시간 20번**. 넘으면 429 `MAIL_RATE_LIMITED`("메일 요청이 너무 잦아요…"). 실제 발송은 **서비스 전체 최근 24시간 250통**까지, 넘으면 보내지 않고 `mail daily limit reached` WARN. 수치는 `ddaypen.mail.per-email-per-hour`·`per-ip-per-hour`·`daily-limit`.
+  - IP는 프록시 헤더(`X-Forwarded-For`)에서 읽으므로 꾸미면 피할 수 있다. 하루 상한은 그래도 지켜진다. 서버가 다시 시작되면 횟수는 0부터 센다.
+
+**시연 기간 인증 생략 (메일을 켜지 않았을 때)**
+
+- Render 서비스 → **Environment**에 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION` = `true`. 가입하면 메일 없이 바로 정식 계정이 되고, 켜기 전에 가입한 미인증 계정도 로그인하며 인증된다. 서버 로그에 `email verification is SKIPPED (demo only)` 경고가 남는다.
+- 켜 둔 동안에는 남의 이메일 주소로도 가입할 수 있으니 **시연이 끝나면 지운다.**
+- 메일도 인증 생략도 끈 상태에서 가입한 사람은 관리자가 인증 처리한다.
 
 ```sql
 update users set email_verified = true where login_id = '<아이디>';
 ```
 
-- 비밀번호 재설정 메일도 가지 않는다. 시연 기간에는 비밀번호를 잊으면 계정을 지우고 다시 가입하도록 안내한다.
-- 미인증 계정은 가입 15일 뒤 지워진다. 가입 요청은 그때그때 인증 처리한다.
-- **나중에 메일을 켤 때:** 웹 서비스를 유료 인스턴스로 바꾸고(SMTP 포트 허용), prod용 SMTP 발송기(Gmail 앱 비밀번호, `DDAYPEN_MAIL_*` 환경 변수)를 추가한다. 이건 별도 작업이다.
+- 미인증 계정은 가입 15일 뒤 지워진다.
 
 ### 5.3 서비스 AI와 월 예산 상한
 
