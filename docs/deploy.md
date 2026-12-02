@@ -6,11 +6,11 @@
 
 | 항목 | 선택 | 메모 |
 | --- | --- | --- |
-| 웹 서버 | Render 무료 웹 서비스(Docker), 싱가포르 리전 | `render.yaml`(Blueprint)로 만든다 |
-| DB | **Neon 무료 PostgreSQL 17**, AWS 싱가포르 리전 (2026-12-02 결정) | 만료가 없다. 처음엔 Render 무료 DB였으나 30일 만료 때문에 옮겼다(6.3) |
+| 웹 서버 | Render 무료 웹 서비스(Docker), **오리건(미국 서부) 리전** | 처음엔 싱가포르였으나 Gemini API가 그 서버 IP를 지원 지역이 아니라고 거절해 옮겼다(2026-12-02, 5.3) |
+| DB | **Neon 무료 PostgreSQL 17**, AWS US West 2(오리건) 리전 (2026-12-02 결정, 웹 서버와 같은 지역) | 만료가 없다. 처음엔 Render 무료 DB였으나 30일 만료 때문에 옮겼다(6.3) |
 | 구조 | **한 서버로 묶기** | `Dockerfile`이 프론트를 빌드해 백엔드 jar의 `static/`에 넣는다. 주소가 하나라 CORS가 필요 없다 |
 | 메일 | **Brevo HTTPS API** (2026-12-02) | 무료 웹 서비스는 메일 포트(465·587)가 막혀 있어 HTTPS API로 보낸다. 켜기 전(기본 `disabled`)에는 인증 생략 스위치나 관리자 인증 처리(5.2) |
-| 서비스 AI | **끔** | 규칙 분석·내 AI에 물어보기·본인 키만. 학교 게이트웨이는 학교 확인 전까지 demo에서만 |
+| 서비스 AI | **Gemini 무료 티어** (환경 변수로 켬, 5.3) | 막히면 규칙 분석·내 AI에 물어보기로 이어 간다. 학교 게이트웨이는 학교 확인 전까지 demo에서만 |
 
 **무료 플랜의 한계 (Render 문서 기준, 2026-11-19 확인)**
 
@@ -33,7 +33,7 @@ Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다.
 | `DDAYPEN_AI_KEY_SECRET` | (비움) | 자동. Render가 무작위 base64 32바이트로 한 번 만든다. **바꾸거나 지우면 사용자가 등록한 AI 키를 풀 수 없다** |
 | `DDAYPEN_APP_BASE_URL` | (비움) | 선택. 비우면 Render 주소(`RENDER_EXTERNAL_URL`, 예: `https://ddaypen.onrender.com`). 자체 도메인을 쓸 때만 넣는다 |
 | `DDAYPEN_DB_URL` / `DDAYPEN_DB_USERNAME` / `DDAYPEN_DB_PASSWORD` | (비움) | 쓰지 않는다. 다른 DB를 직접 연결할 때만 넣고, 그러면 `DATABASE_URL`보다 우선한다 |
-| `DDAYPEN_AI_DEFAULT_API_KEY` | (비움) | 넣지 않는다(서비스 AI 끔, 5.3) |
+| `DDAYPEN_AI_DEFAULT_API_KEY` | Gemini 키 | 서비스 AI를 켤 때 다른 `DDAYPEN_AI_DEFAULT_*` 값과 함께(5.3) |
 | `DDAYPEN_AI_GATEWAY_API_KEY` | (비움) | **넣지 않는다**(학교 게이트웨이는 공개 서비스 사용 확인 전) |
 | `PORT` | (비움) | 넣지 않는다. Render는 10000번으로 보내고 앱도 기본 10000이다 |
 | `DDAYPEN_MAIL_PROVIDER` | (비움) 또는 `brevo` | 비우면 `disabled`(보내지 않음). 메일을 켤 때 `brevo`(5.2). prod에서 `log`는 시작 실패 |
@@ -80,7 +80,7 @@ git push -u origin main
 
 ### 3.3 Neon에서 DB 만들기 (화면 조작)
 
-1. Neon 가입 → **New Project**: 이름 `ddaypen`, Postgres **17**, 리전 **AWS Asia Pacific (Singapore)**.
+1. Neon 가입 → **New Project**: 이름 `ddaypen`, Postgres **17**, 리전 **AWS US West 2 (Oregon)**(웹 서버와 같은 지역. 멀면 요청마다 느려진다).
 2. 프로젝트 화면 → **Connect** → Database `neondb`, **Connection pooling은 끈다**(직접 연결. Flyway 마이그레이션이 풀링 주소에서 문제를 일으킬 수 있다).
 3. 나온 연결 문자열(`postgresql://사용자:비밀번호@ep-…ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`)을 복사한다. 비밀 값이니 채팅·문서·명령 기록에 붙여 넣지 않는다. 끝의 `channel_binding=require`는 있어도 되고(JDBC 드라이버가 모르는 이름이라 무시) 빼도 된다.
 
@@ -202,7 +202,13 @@ update users set email_verified = true where login_id = '<아이디>';
 | `DDAYPEN_AI_DEFAULT_MONTHLYBUDGETKRW` | `3000` (월 예산 상한, 원) |
 | `DDAYPEN_AI_DAILYLIMIT_MEMOANALYSIS` / `…_TASKPHRASING` | `10` / `10` |
 
+지금 배포 값(2026-12-02): 위 표에 더해 `DDAYPEN_AI_DEFAULT_COOLDOWNSECONDS=60`, `DDAYPEN_AI_PROVIDERS_GEMINI_TIMEOUTSECONDS=60`.
+
 Gemini 무료 티어는 약관상 18세 미만이 쓸 수 있는 앱에 쓸 수 없다(PRD 오픈 이슈).
+
+**Gemini 지역 오류(2026-12-02 겪음):** 싱가포르 리전 서버에서 Gemini가 `400 FAILED_PRECONDITION "User location is not supported for the API use"`로 거절했다(로그 `gemini rejected status=400 … reason=…`). 싱가포르는 지원 국가지만 클라우드 서버 IP를 잘못 판정하는 사례가 Google 포럼에 여럿 있다. 키를 바꿔도 소용없고, 오리건 리전으로 새 서비스를 만들자 정상 동작했다. 화면에는 "AI 응답을 받지 못했어요"가 뜬다. 다른 나라 서버를 거쳐 우회하는 방식은 Google 약관 문제로 쓰지 않는다.
+
+**리전을 옮길 때(Render는 리전 변경 불가 → 새 서비스):** 새 서비스에 환경 변수를 그대로 복사하되 **`DDAYPEN_AI_KEY_SECRET`은 기존 값과 같아야 한다**(다르면 사용자 AI 키를 못 푼다). `DDAYPEN_APP_BASE_URL`은 비워 두면 메일 링크가 새 주소로 바뀐다. 주소(`*.onrender.com`)가 바뀌므로 판넬 QR 등도 고친다. DB도 같은 지역의 Neon으로 옮긴다(6.3 스크립트, 원본에 옛 Neon 주소). 옛 서비스는 Suspend·Delete(무료 750시간은 서비스 전체 합), Blueprint로 만들었다면 옛 Blueprint도 지운다.
 
 ### 5.4 HTTPS
 

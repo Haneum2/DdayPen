@@ -103,7 +103,7 @@ docs/       PRD 등 문서
 - 한 서버로 서비스: `Dockerfile`이 프론트를 빌드해 `bootJar -PwithFrontend`로 jar의 `static/`에 넣는다. 화면 주소는 `web/SpaConfig`가 `index.html`로, 보안 설정은 `/api/**`만 로그인 필요(그 밖은 프론트 파일). 같은 주소라 CORS 설정 없음.
 - `prod` 프로필(`application-prod.properties`): 포트 `${PORT:10000}`, 프록시 헤더 인식, Secure 쿠키, 서비스 AI 끔·월 예산 0. DB는 Neon 무료 PostgreSQL(만료 없음, 쉬면 잠듦이라 `hikari.minimum-idle=0`): `DATABASE_URL`(postgres://·postgresql://)을 시작할 때 JDBC로 바꾼다(`web/DatabaseUrl`, `DDAYPEN_DB_URL`이 있으면 그것이 우선).
 - 메일(`mail/`): `ddaypen.mail.provider`(`DDAYPEN_MAIL_PROVIDER`)로 `LoggingEmailSender`(log)·`DisabledEmailSender`(disabled, prod 기본, 토큰 안 남김)·`BrevoEmailSender`(brevo, Brevo HTTPS API, 키 `DDAYPEN_BREVO_API_KEY`·발신 `DDAYPEN_MAIL_FROM`)를 고른다(설정 검사는 `MailProperties`). `AuthService.deliver`는 발송 실패·하루 상한이면 WARN(종류·이유만)만 남기고 가입·요청은 성공(재발송으로 복구). `MailRateLimiter`: 가입·인증 재발송·재설정 요청을 이메일당·IP당 1시간 횟수로 막고(429 `MAIL_RATE_LIMITED`), 발송은 최근 24시간 상한(Brevo 무료 하루 300통 보호). 수치는 `ddaypen.mail.*`, 테스트 프로필은 한도를 크게 둔다. 시연 기간에는 `ddaypen.auth.skip-email-verification=true`(Render 환경 변수 `DDAYPEN_AUTH_SKIP_EMAIL_VERIFICATION`)로 가입 즉시 인증, 미인증 계정은 로그인하며 인증(기본 꺼짐, 시연 뒤 끄기).
-- `render.yaml`: 무료 웹(Docker, 싱가포르, `/api/health`)만. `DATABASE_URL`은 `sync: false`(Neon 연결 문자열을 Render 화면에서 직접 넣음), `DDAYPEN_AI_KEY_SECRET`은 Render가 생성. 마이그레이션은 추가만(롤백해도 DB는 안 되돌아감).
+- `render.yaml`: 무료 웹(Docker, 오리건, `/api/health`)만. 싱가포르 서버 IP는 Gemini가 지역 오류(400 FAILED_PRECONDITION)로 거절해 옮겼다(`docs/deploy.md` 5.3). `DATABASE_URL`은 `sync: false`(Neon 연결 문자열을 Render 화면에서 직접 넣음), `DDAYPEN_AI_KEY_SECRET`은 Render가 생성. 마이그레이션은 추가만(롤백해도 DB는 안 되돌아감).
 
 ### 환경 변수
 

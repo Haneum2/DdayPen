@@ -5,7 +5,8 @@ services:
     name: ddaypen
     runtime: docker
     plan: free
-    region: singapore
+    # 싱가포르 서버 IP는 Gemini API가 "User location is not supported"(400)로 거절해 오리건으로 옮겼다(2026-12-02, docs/deploy.md 5.3)
+    region: oregon
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
