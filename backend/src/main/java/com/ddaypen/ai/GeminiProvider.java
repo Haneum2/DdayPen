@@ -10,6 +10,8 @@ import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
 import com.google.genai.types.Part;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,6 +21,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GeminiProvider implements AiProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiProvider.class);
 
     private final AiProperties.Conn config;
 
@@ -68,14 +72,32 @@ public class GeminiProvider implements AiProvider {
         try (Client client = Client.builder().apiKey(apiKey).httpOptions(http).build()) {
             return call.apply(client);
         } catch (ApiException e) {
-            throw switch (e.code()) {
-                case 401 -> new ProviderException("AUTH", "API 키가 올바르지 않아요.");
-                case 403 -> new ProviderException("FORBIDDEN", "이 API 키로는 모델을 쓸 수 없어요.");
-                case 429 -> new ProviderException("RATE_LIMIT", "AI 공급자의 사용량 한도에 걸렸어요.");
-                default -> new ProviderException(e.code() >= 500 ? "SERVER" : "OTHER", "AI 응답을 받지 못했어요.");
-            };
+            // 거절 이유를 남긴다(상태·Gemini 오류 문구 앞부분만, 키 형태는 가림). 요청 원문은 오류 문구에 들어가지 않는다
+            log.warn("gemini rejected status={} {} reason={}", e.code(), e.status(), safeReason(e.message()));
+            throw classify(e.code(), e.message());
         } catch (GenAiIOException e) {
             throw new ProviderException("NETWORK", "AI 공급자에 연결하지 못했어요.");
         }
+    }
+
+    /** Gemini는 틀린 키에 401이 아니라 400(API_KEY_INVALID, "API key not valid")을 준다 */
+    static ProviderException classify(int code, String message) {
+        String m = message == null ? "" : message;
+        if (code == 401 || (code == 400 && (m.contains("API key not valid") || m.contains("API_KEY_INVALID")))) {
+            return new ProviderException("AUTH", "API 키가 올바르지 않아요.");
+        }
+        return switch (code) {
+            case 403 -> new ProviderException("FORBIDDEN", "이 API 키로는 모델을 쓸 수 없어요.");
+            case 429 -> new ProviderException("RATE_LIMIT", "AI 공급자의 사용량 한도에 걸렸어요.");
+            default -> new ProviderException(code >= 500 ? "SERVER" : "OTHER", "AI 응답을 받지 못했어요.");
+        };
+    }
+
+    static String safeReason(String message) {
+        if (message == null) {
+            return "";
+        }
+        String s = message.replaceAll("AIza[0-9A-Za-z_-]+", "AIza***").replaceAll("\\s+", " ").trim();
+        return s.length() > 200 ? s.substring(0, 200) + "…" : s;
     }
 }
