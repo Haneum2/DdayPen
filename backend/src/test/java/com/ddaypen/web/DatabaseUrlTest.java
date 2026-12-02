@@ -23,6 +23,15 @@ class DatabaseUrlTest {
     }
 
     @Test
+    void Neon_형식_주소도_JDBC로_바꾼다() {
+        DatabaseUrl.Jdbc j = DatabaseUrl.parse(
+                "postgresql://neondb_owner:pw@ep-cool-1234.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require");
+        assertThat(j.url()).isEqualTo(
+                "jdbc:postgresql://ep-cool-1234.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require&channel_binding=require");
+        assertThat(j.username()).isEqualTo("neondb_owner");
+    }
+
+    @Test
     void 형식이_틀리면_값을_드러내지_않고_거부한다() {
         assertThatThrownBy(() -> DatabaseUrl.parse("mysql://u:secret@h/db"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining("secret");

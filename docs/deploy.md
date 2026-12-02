@@ -1,12 +1,13 @@
 # 배포 (Render)
 
-디데이펜을 Render에 올려 휴대폰 브라우저에서 쓰는 절차다. **명령은 직접 실행한다.** 비밀 값은 Render 화면의 환경 변수에만 넣고 저장소에는 넣지 않는다.
+디데이펜을 Render(웹 서버)와 Neon(DB)에 올려 휴대폰 브라우저에서 쓰는 절차다. **명령은 직접 실행한다.** 비밀 값은 Render 화면의 환경 변수에만 넣고 저장소에는 넣지 않는다.
 
 ## 1. 구성 (2026-11-19 결정)
 
 | 항목 | 선택 | 메모 |
 | --- | --- | --- |
-| 호스팅 | Render 무료 웹 서비스(Docker) + 무료 PostgreSQL, 싱가포르 리전 | `render.yaml`(Blueprint)로 두 개를 한 번에 만든다 |
+| 웹 서버 | Render 무료 웹 서비스(Docker), 싱가포르 리전 | `render.yaml`(Blueprint)로 만든다 |
+| DB | **Neon 무료 PostgreSQL 17**, AWS 싱가포르 리전 (2026-12-02 결정) | 만료가 없다. 처음엔 Render 무료 DB였으나 30일 만료 때문에 옮겼다(6.3) |
 | 구조 | **한 서버로 묶기** | `Dockerfile`이 프론트를 빌드해 백엔드 jar의 `static/`에 넣는다. 주소가 하나라 CORS가 필요 없다 |
 | 메일 | **보류** | 무료 웹 서비스는 메일 포트(465·587)가 막혀 있다. 가입 인증은 관리자가 DB에서 처리한다(5.2) |
 | 서비스 AI | **끔** | 규칙 분석·내 AI에 물어보기·본인 키만. 학교 게이트웨이는 학교 확인 전까지 demo에서만 |
@@ -15,17 +16,20 @@
 
 - 웹 서비스: 15분 동안 요청이 없으면 잠들고, 다음 첫 접속에 약 1분이 걸린다. 월 750시간까지 쓸 수 있다.
   - 새벽 4시 미인증 계정 정리 같은 예약 작업은 서버가 잠들어 있으면 그날 건너뛴다.
-- PostgreSQL: 1GB이고 백업이 없다. **만든 지 30일 뒤 쓸 수 없게 되고, 그 뒤 14일이 지나면 데이터가 지워진다.** 시연 날짜를 거꾸로 계산해 DB를 만들고, 오래 쓰려면 유료로 바꾸거나 덤프로 옮긴다(6.3).
-- 계속 운영하려면 유료 웹(메일 가능)과 유료 DB(백업)로 바꾼다. 요금은 Render 요금표에서 확인한다.
+- DB(Neon 무료, Neon 문서 기준 2026-12-02 확인): **만료 없음.** 프로젝트당 저장 1GB, 월 계산 100 CU-시간. 5분 동안 쓰지 않으면 잠들고 다음 요청 때 깨어난다(잠든 동안은 계산 시간을 쓰지 않음).
+  - 1GB를 넘으면 쓰기가 실패한다. 글자 데이터만 저장하므로 사용자가 적으면 충분하다.
+  - 서버가 놀 때 연결을 붙잡지 않도록 prod에서 `spring.datasource.hikari.minimum-idle=0`. Render 웹이 잠들면 DB도 곧 잠든다.
+  - 자동 백업은 짧은 복원 기간뿐이니, 새 마이그레이션 배포·시연 전에는 직접 덤프한다(6.3).
+- 계속 운영하려면 유료 웹(메일 가능)으로 바꾸고, 사용량이 늘면 Neon 유료(쓴 만큼 냄)로 바꾼다. 요금은 각 요금표에서 확인한다.
 
 ## 2. 환경 변수
 
-Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다. `render.yaml`로 만들면 아래 표의 "자동" 값은 Render가 채운다.
+Render 대시보드 → 서비스 `ddaypen` → **Environment**에서 넣는다. `render.yaml`로 만들면 아래 표의 "자동" 값은 Render가 채우고, `DATABASE_URL`은 처음 만들 때 화면에서 묻는다.
 
 | 이름 | 값 | 넣는 방법 |
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `prod` | 자동(`render.yaml`·`Dockerfile`) |
-| `DATABASE_URL` | (비움) | 자동. Render DB의 내부 주소(`postgres://…`)가 들어가고, 서버가 시작할 때 JDBC 주소로 바꿔 쓴다 |
+| `DATABASE_URL` | Neon 연결 문자열 | **직접.** Neon → Connect에서 복사한 `postgresql://…?sslmode=require` 한 줄(비밀 값). 서버가 시작할 때 JDBC 주소로 바꿔 쓴다 |
 | `DDAYPEN_AI_KEY_SECRET` | (비움) | 자동. Render가 무작위 base64 32바이트로 한 번 만든다. **바꾸거나 지우면 사용자가 등록한 AI 키를 풀 수 없다** |
 | `DDAYPEN_APP_BASE_URL` | (비움) | 선택. 비우면 Render 주소(`RENDER_EXTERNAL_URL`, 예: `https://ddaypen.onrender.com`). 자체 도메인을 쓸 때만 넣는다 |
 | `DDAYPEN_DB_URL` / `DDAYPEN_DB_USERNAME` / `DDAYPEN_DB_PASSWORD` | (비움) | 쓰지 않는다. 다른 DB를 직접 연결할 때만 넣고, 그러면 `DATABASE_URL`보다 우선한다 |
@@ -71,10 +75,16 @@ git remote add origin https://github.com/<계정>/<저장소>.git
 git push -u origin main
 ```
 
-### 3.3 Render에서 만들기 (화면 조작)
+### 3.3 Neon에서 DB 만들기 (화면 조작)
+
+1. Neon 가입 → **New Project**: 이름 `ddaypen`, Postgres **17**, 리전 **AWS Asia Pacific (Singapore)**.
+2. 프로젝트 화면 → **Connect** → Database `neondb`, **Connection pooling은 끈다**(직접 연결. Flyway 마이그레이션이 풀링 주소에서 문제를 일으킬 수 있다).
+3. 나온 연결 문자열(`postgresql://사용자:비밀번호@ep-…ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`)을 복사한다. 비밀 값이니 채팅·문서·명령 기록에 붙여 넣지 않는다. 끝의 `channel_binding=require`는 있어도 되고(JDBC 드라이버가 모르는 이름이라 무시) 빼도 된다.
+
+### 3.4 Render에서 만들기 (화면 조작)
 
 1. Render 가입 → GitHub 연결.
-2. **New → Blueprint** → 저장소 선택 → `render.yaml`을 읽어 웹 서비스 `ddaypen`과 DB `ddaypen-db`를 보여 준다 → **Apply**.
+2. **New → Blueprint** → 저장소 선택 → `render.yaml`을 읽어 웹 서비스 `ddaypen`을 보여 준다 → `DATABASE_URL`에 3.3의 연결 문자열을 넣고 **Apply**.
 3. 서비스의 **Logs**에서 다음을 확인한다.
    - `The following 1 profile is active: "prod"`
    - Flyway: `Successfully applied 13 migrations to schema "public", now at version v13`(처음 한 번)
@@ -111,12 +121,12 @@ PC 브라우저와 **휴대폰 브라우저(안드로이드 Chrome, 아이폰 Sa
 
 ### 5.1 운영 PostgreSQL과 Flyway
 
-- 연결: `render.yaml`이 DB의 내부 주소를 `DATABASE_URL`로 넣는다. 서버가 시작할 때 `backend/.../web/DatabaseUrl`이 이를 JDBC 주소·사용자·비밀번호로 바꾼다(값은 로그에 남기지 않음).
+- 연결: Render 환경 변수 `DATABASE_URL`에 넣은 Neon 연결 문자열을 쓴다. 서버가 시작할 때 `backend/.../web/DatabaseUrl`이 이를 JDBC 주소·사용자·비밀번호로 바꾼다(값은 로그에 남기지 않음).
 - 마이그레이션: 서버가 켜질 때 Flyway가 `db/migration`의 V1~를 자동으로 적용한다. 따로 실행할 명령은 없다. 스키마 검증(`ddl-auto=validate`)이 맞지 않으면 서버가 시작되지 않고, 이전 배포가 계속 동작한다.
-- 직접 들여다보기: Render DB 페이지 → **Connect → External Connection** 주소(외부 접속용, 비밀 값)로 접속한다.
+- 직접 들여다보기: Neon 화면의 **Tables**·**SQL Editor**, 또는 연결 문자열(비밀 값)로 접속한다.
 
 ```powershell
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" "<External Database URL>"
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" "<Neon 연결 문자열>"
 ```
 ```sql
 select version, description, success from flyway_schema_history order by installed_rank;
@@ -187,21 +197,30 @@ git push
 - 롤백은 **DB를 되돌리지 않는다.** 그래서 마이그레이션은 **추가만** 한다(열·표 추가, 기존 열 삭제·이름 변경 금지). 그러면 이전 버전 앱도 새 스키마에서 그대로 동작한다(Flyway는 앱이 모르는 새 버전을 무시하고, `validate`는 남는 열을 문제 삼지 않는다).
 - 마이그레이션이 잘못됐으면 되돌리는 SQL을 새 `V<n>__*.sql`로 만들어 **앞으로** 고친다. 적용된 파일은 고치지 않는다.
 
-### 6.3 백업과 복원 (무료 DB는 자동 백업이 없음)
+### 6.3 백업·복원과 Render DB에서 옮기기
 
 **새 마이그레이션이 있는 배포 전과 시연 전에는** 직접 덤프한다. 외부 접속 주소는 비밀 값이니 명령 기록·채팅에 남기지 않는다.
 
 ```powershell
-& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" "<External Database URL>" -Fc -f ddaypen-20261119.dump
+& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" "<Neon 연결 문자열>" -Fc -f ddaypen-20261119.dump
 ```
 
 복원(덮어씀, 되돌릴 수 없으니 대상 DB를 확인한 뒤):
 
 ```powershell
-& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -d "<External Database URL>" ddaypen-20261119.dump
+& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -d "<Neon 연결 문자열>" ddaypen-20261119.dump
 ```
 
-**30일 만료 전에 옮기기:** 덤프 → Render에서 새 DB 만들기 → 새 DB에 복원 → 웹 서비스의 `DATABASE_URL`을 새 DB의 내부 주소로 바꾸고 다시 시작 → 확인 뒤 옛 DB 삭제.
+**처음 배포한 Render 무료 DB(`ddaypen-db`, 30일 만료)에서 Neon으로 옮기기:**
+
+1. (데이터를 가져갈 때만) Render DB 페이지 → **Connect → External Connection** 주소로 덤프한다. 위 `pg_dump` 명령에서 주소만 바꾼다.
+2. 3.3대로 Neon DB를 만든다.
+3. (데이터를 가져갈 때만) 위 `pg_restore` 명령으로 Neon에 복원한다. 가져가지 않으면 이 단계를 건너뛴다. 빈 DB면 서버가 켜질 때 Flyway가 테이블을 새로 만든다.
+4. Render 서비스 → **Environment** → `DATABASE_URL` 값을 Neon 연결 문자열로 바꾸고 저장한다(서버가 다시 시작된다). Render DB에 연결된 값이라 고칠 수 없으면 지우고 같은 이름으로 새로 추가한다.
+5. 로그에서 Flyway·`Started BackendApplication`을 보고, `/api/health`가 `"db":"UP"`인지, 가입·과목 저장 뒤 Neon **Tables**에 데이터가 생기는지 확인한다.
+6. 확인이 끝나면 Render 대시보드에서 옛 DB `ddaypen-db`를 지운다(되돌릴 수 없음). 그대로 두어도 만료되어 사라진다.
+
+`render.yaml`에서 DB를 뺐어도 Render는 이미 만든 DB를 자동으로 지우지 않는다. `DATABASE_URL`은 `sync: false`라 Blueprint 동기화가 값을 덮어쓰지 않는다.
 
 ### 6.4 그 밖의 장애
 
